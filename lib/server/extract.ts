@@ -135,19 +135,32 @@ export async function listProfileReels(
   const name = username.replace(/^@/, "").trim().toLowerCase();
   if (!/^[a-z0-9._]{1,30}$/.test(name)) throw new Error("Username sahi nahi hai.");
   const referer = `https://www.instagram.com/${name}/`;
-  let id = userId;
   let fullName = "";
-  if (!id) {
-    const p = await igJson(`https://www.instagram.com/api/v1/users/web_profile_info/?username=${name}`, referer);
-    const u = p?.data?.user;
-    if (!u?.id) throw new Error("Ye username nahi mila.");
-    if (u.is_private && !u.followed_by_viewer) throw new Error("Ye account private hai.");
-    id = String(u.id);
-    fullName = u.full_name || "";
-  }
   const q = new URLSearchParams({ count: "33" });
   if (cursor) q.set("max_id", cursor);
-  const j = await igJson(`https://www.instagram.com/api/v1/feed/user/${id}/?${q}`, referer);
+  // First page: the username feed endpoint returns the posts AND the user (one request).
+  // Later pages: by numeric id. web_profile_info is only a fallback (Instagram rate-limits it hard).
+  let j;
+  let id = userId;
+  if (!id) {
+    try {
+      j = await igJson(`https://www.instagram.com/api/v1/feed/user/${name}/username/?${q}`, referer);
+      id = j?.user?.pk_id || j?.user?.pk ? String(j.user.pk_id || j.user.pk) : null;
+      fullName = j?.user?.full_name || "";
+    } catch (e) {
+      if (e instanceof Error && /session|rok diya/.test(e.message)) throw e;
+    }
+    if (!id) {
+      const p = await igJson(`https://www.instagram.com/api/v1/users/web_profile_info/?username=${name}`, referer);
+      const u = p?.data?.user;
+      if (!u?.id) throw new Error("Ye username nahi mila.");
+      if (u.is_private && !u.followed_by_viewer) throw new Error("Ye account private hai.");
+      id = String(u.id);
+      fullName = u.full_name || "";
+      j = null;
+    }
+  }
+  if (!j) j = await igJson(`https://www.instagram.com/api/v1/feed/user/${id}/?${q}`, referer);
   type FeedItem = {
     code?: string;
     taken_at?: number;
@@ -166,7 +179,7 @@ export async function listProfileReels(
       duration: Math.round(it.video_duration ?? 0),
       views: it.play_count ?? it.view_count ?? 0,
     }));
-  return { userId: id, fullName, reels, next: j?.more_available && j?.next_max_id ? String(j.next_max_id) : null };
+  return { userId: id!, fullName, reels, next: j?.more_available && j?.next_max_id ? String(j.next_max_id) : null };
 }
 
 async function viaSession(code: string): Promise<Resolved | null> {
