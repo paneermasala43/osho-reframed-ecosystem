@@ -8,7 +8,7 @@
  *  2. Pollinations.ai — free, open-source models, no key needed.
  * The key never reaches the browser.
  */
-export const maxDuration = 60;
+export const maxDuration = 26;
 
 const SYSTEM = "You are a precise scene director. Reply with ONLY valid JSON, no markdown, no explanation.";
 
@@ -36,7 +36,7 @@ async function gemini(prompt: string, key: string): Promise<string> {
           generationConfig: { responseMimeType: "application/json", temperature: 0.7 },
         }),
       }),
-    50_000
+    22_000
   );
   if (!r.ok) throw new Error(`Gemini ${r.status}`);
   const j = await r.json();
@@ -82,8 +82,11 @@ export async function POST(req: Request) {
   } catch {}
   if (!prompt || prompt.length > 60_000) return Response.json({ error: "Invalid prompt" }, { status: 400 });
 
-  const errors: string[] = [];
+  // Only Gemini runs on the server (fast). Without a key the browser calls the free
+  // Pollinations endpoint directly, which avoids serverless time limits.
+  // Set DIRECTOR_SERVER_POLLINATIONS=1 to also try Pollinations here.
   const key = process.env.GEMINI_API_KEY;
+  const errors: string[] = [];
   if (key) {
     try {
       return Response.json({ text: await gemini(prompt, key), provider: "Google Gemini" });
@@ -91,13 +94,12 @@ export async function POST(req: Request) {
       errors.push(e instanceof Error ? e.message : String(e));
     }
   }
-  try {
-    return Response.json({ text: await pollinations(prompt), provider: "Pollinations (open-source)" });
-  } catch (e) {
-    errors.push(e instanceof Error ? e.message : String(e));
+  if (process.env.DIRECTOR_SERVER_POLLINATIONS === "1") {
+    try {
+      return Response.json({ text: await pollinations(prompt), provider: "Pollinations (open-source)" });
+    } catch (e) {
+      errors.push(e instanceof Error ? e.message : String(e));
+    }
   }
-  return Response.json(
-    { error: `AI abhi available nahi (${errors.join(", ")}). Thodi der baad try karo ya "Prompt copy" wala option use karo.` },
-    { status: 502 }
-  );
+  return Response.json({ error: errors.join(", ") || "no server AI configured", fallback: true }, { status: 503 });
 }

@@ -1,14 +1,14 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { formatTime, toWhisperInput } from "@/lib/audio";
+import { useEffect, useMemo, useState } from "react";
+import { encodeSpeechMp3, formatTime, toWhisperInput } from "@/lib/audio";
 import { buildProject } from "@/lib/project";
 import { planScenes } from "@/lib/planner";
 import { ENV_FPS } from "@/lib/engine/render";
 import { newId } from "@/lib/mediaStore";
 import { saveProject } from "@/lib/projects";
 import { useStudio } from "@/lib/store";
-import { resetWorker, transcribe, WhisperModel } from "@/lib/transcribe";
+import { Capabilities, probeCapabilities, resetWorker, transcribe, transcribeCloud, WhisperModel } from "@/lib/transcribe";
 import { CAMERAS, GESTURES, SCENE_INFO, SCENE_KINDS, Scene, TRANSITIONS } from "@/lib/types";
 import AiDirector from "./AiDirector";
 import { useLogo } from "./hooks";
@@ -19,10 +19,24 @@ export default function StepScenes() {
   const { audio, segments, setSegments, scenes, setScenes, ai, setAi, settings, updateSettings, setStep, projectId, setProjectId } =
     useStudio();
   const [model, setModel] = useState<WhisperModel>("Xenova/whisper-small");
+  const [caps, setCaps] = useState<Capabilities | null>(null);
+  useEffect(() => {
+    let alive = true;
+    probeCapabilities().then((c) => {
+      if (!alive) return;
+      setCaps(c);
+      // fastest option that keeps quality high
+      setModel(c.cloud ? "cloud" : c.gpu && c.f16 ? "onnx-community/whisper-large-v3-turbo" : "Xenova/whisper-small");
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
   const [language, setLanguage] = useState("hindi");
   const [busy, setBusy] = useState<null | { label: string; pct: number }>(null);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState("");
+  const [took, setTook] = useState("");
   const logo = useLogo(settings.logoSrc);
 
   const project = useMemo(
@@ -50,13 +64,27 @@ export default function StepScenes() {
     if (!audio) return;
     setError(null);
     setBusy({ label: "Audio taiyaar ho raha hai…", pct: 2 });
+    const t0 = performance.now();
     try {
-      const samples = await toWhisperInput(audio.buffer);
-      const segs = await transcribe(samples, audio.duration, model, language, (p) => {
-        if (p.stage === "download")
-          setBusy({ label: `AI model download (sirf pehli baar)… ${Math.round(p.percent || 0)}%`, pct: (p.percent || 0) * 0.5 });
-        else setBusy({ label: "Bol ko text mein badal rahe hain… (lambi audio mein kuch minute lagte hain)", pct: 60 });
-      });
+      let segs;
+      if (model === "cloud") {
+        setBusy({ label: "Cloud AI (Whisper large-v3) ko bhej rahe hain…", pct: 20 });
+        const mp3 = await encodeSpeechMp3(audio.buffer);
+        setBusy({ label: "Cloud AI sun raha hai… (kuch second)", pct: 55 });
+        segs = await transcribeCloud(mp3, audio.duration, language);
+      } else {
+        const samples = await toWhisperInput(audio.buffer);
+        segs = await transcribe(samples, audio.duration, model, language, (p) => {
+          if (p.stage === "download")
+            setBusy({ label: `AI model download (sirf pehli baar, phir cache)… ${Math.round(p.percent || 0)}%`, pct: (p.percent || 0) * 0.5 });
+          else
+            setBusy({
+              label: p.device === "webgpu" ? "GPU par sun raha hai… (tez)" : "CPU par sun raha hai… (thoda time lagega)",
+              pct: 60,
+            });
+        });
+      }
+      setTook(`${segs.length} lines · ${Math.round((performance.now() - t0) / 1000)} sec mein`);
       setSegments(segs);
       regenerate(segs);
     } catch (e) {
@@ -91,8 +119,14 @@ export default function StepScenes() {
             <label className="text-xs text-muted">
               Model
               <select value={model} onChange={(e) => setModel(e.target.value as WhisperModel)} className={`mt-1 w-full py-2.5 text-sm ${sel}`}>
-                <option value="Xenova/whisper-small">Better Hindi (~250 MB, slower)</option>
-                <option value="Xenova/whisper-base">Fast (~80 MB, kam accurate)</option>
+                <option value="cloud" disabled={!caps?.cloud}>
+                  ⚡ Cloud Best — large-v3, ~5 sec {caps && !caps.cloud ? "(GROQ_API_KEY set nahi)" : ""}
+                </option>
+                <option value="onnx-community/whisper-large-v3-turbo" disabled={!!caps && !(caps.gpu && caps.f16)}>
+                  🚀 GPU Best — large-v3-turbo (~800 MB ek baar) {caps && !(caps.gpu && caps.f16) ? "(GPU nahi mila)" : ""}
+                </option>
+                <option value="Xenova/whisper-small">Balanced — small (CPU, sab cores)</option>
+                <option value="Xenova/whisper-base">Fast — base (CPU, kam accurate)</option>
               </select>
             </label>
             <label className="text-xs text-muted">
@@ -122,6 +156,12 @@ export default function StepScenes() {
           <div className="mt-3 space-y-2">
             {busy && <Progress value={busy.pct} label={busy.label} />}
             {error && <Notice kind="error">{error}</Notice>}
+            {!busy && took && <p className="text-[11px] text-muted">Transcription ho gaya: {took}</p>}
+            {caps && !caps.cloud && !caps.gpu && (
+              <p className="text-[11px] leading-relaxed text-muted">
+                Tip: is device par GPU nahi mila, isliye CPU par time lagega. Sabse tez ke liye Netlify mein free GROQ_API_KEY daalo (docs mein steps hain).
+              </p>
+            )}
           </div>
         </Card>
 

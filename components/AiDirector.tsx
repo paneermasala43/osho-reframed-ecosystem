@@ -38,15 +38,44 @@ export default function AiDirector({
   async function auto() {
     setMsg(null);
     setAutoBusy(true);
+    const prompt = buildDirectorPrompt(scenes, segments, username);
     try {
-      const r = await fetch("/api/director", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt: buildDirectorPrompt(scenes, segments, username) }),
-      });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok || !j.text) throw new Error(j.error || `AI server error (${r.status})`);
-      apply(j.text, j.provider);
+      // 1) our server (Gemini, if the owner set GEMINI_API_KEY) — fast, best quality
+      let text = "";
+      let provider = "";
+      try {
+        const r = await fetch("/api/director", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ prompt }),
+        });
+        const j = await r.json().catch(() => ({}));
+        if (r.ok && j.text) {
+          text = j.text;
+          provider = j.provider;
+        }
+      } catch {}
+      // 2) free open-source AI straight from the browser (no server timeout limits)
+      if (!text) {
+        const r = await fetch("https://text.pollinations.ai/openai", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            model: "openai",
+            private: true,
+            messages: [
+              { role: "system", content: "You are a precise scene director. Reply with ONLY valid JSON, no markdown." },
+              { role: "user", content: prompt },
+            ],
+          }),
+        });
+        if (!r.ok) throw new Error(`Free AI busy hai (${r.status}). 1 minute baad try karo.`);
+        const ct = r.headers.get("content-type") || "";
+        text = ct.includes("json") ? ((await r.json())?.choices?.[0]?.message?.content ?? "") : await r.text();
+        provider = "Pollinations (open-source)";
+      }
+      if (!text) throw new Error("AI ne khali jawab diya.");
+      apply(text, provider);
     } catch (e) {
       setMsg({ kind: "error", text: (e instanceof Error ? e.message : String(e)) + " — 'Prompt copy' wala option use kar sakte ho." });
     } finally {

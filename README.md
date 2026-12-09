@@ -6,10 +6,10 @@ Reel ki audio ko ek animated 9:16 (1080×1920) storytelling video mein badalta h
 
 ## Use kaise karein (3 steps)
 
-1. **Audio Upload**
-   - Reel ki MP3 (ya M4A / WAV / MP4) drop karo.
-   - MP3 chahiye to "Downloader site" dropdown se site chuno aur link paste karo. Tool link copy karke wo site khol dega.
-   - Koi site band ho jaaye to red "Website band hai?" link se use list se hata do.
+1. **Reel Link → MP3**
+   - Engine chuno, reel ka link paste karo aur "MP3 banao" dabao. Tool khud audio nikaal kar MP3 Media Tray mein daal deta hai. Na koi bahar ki site khulti hai, na MP4 save hota hai. (Iske liye Netlify mein `IG_SESSIONID` chahiye, neeche dekho.)
+   - Koi engine kaam na kare to red "Website band hai?" link se use list se hata do.
+   - Link na chale to neeche file upload karo (MP3 / M4A / WAV / MP4).
 2. **Scenes + AI Director**
    - Transcribe karo. Subtitles theek kar sakte ho.
    - AI Director: **"AI khud karega"** (ek click) ya **"Apne AI se"** (prompt copy, apne ChatGPT/Claude mein paste, jawab wapas paste).
@@ -33,7 +33,15 @@ npm run build   # production check
 
 1. GitHub repo ko Netlify par import karo ("Add new site" → "Import from Git").
 2. Build settings `netlify.toml` se apne aap aa jaati hain (build `npm run build`, Node 22).
-3. (Optional) Site configuration → Environment variables mein `GEMINI_API_KEY` daalo (aistudio.google.com se free key). Isse Auto AI Director Gemini use karega. Bina key ke bhi free Pollinations AI chalta hai.
+3. Site configuration → Environment variables (har change ke baad Deploys → Trigger deploy):
+
+| Variable | Kya karta hai | Kahan se milega |
+|---|---|---|
+| `IG_SESSIONID` | Reel link → MP3 chalu karta hai | Ek **spare** Instagram account se instagram.com par login karo → F12 → Application → Cookies → `sessionid` ki value |
+| `GROQ_API_KEY` | Transcription ~5 sec mein, best quality | console.groq.com par free key |
+| `GEMINI_API_KEY` | Auto AI Director Gemini se chalta hai | aistudio.google.com par free key |
+
+Teeno optional hain. Bina keys ke transcription aapke GPU/CPU par hota hai aur AI Director free Pollinations se chalta hai.
 
 ## Limits
 

@@ -89,6 +89,22 @@ export async function encodeMp3(
   return new Blob(chunks, { type: "audio/mpeg" });
 }
 
+/** Small speech-only MP3 (16 kHz mono, 48 kbps ≈ 360 KB/min) for cloud transcription uploads. */
+export async function encodeSpeechMp3(buf: AudioBuffer): Promise<Blob> {
+  const src = await resample(buf, 16000, 1);
+  const enc = new Mp3Encoder(1, 16000, 48);
+  const pcm = floatTo16(src.getChannelData(0));
+  const chunks: BlobPart[] = [];
+  for (let i = 0; i < pcm.length; i += 1152) {
+    const out = enc.encodeBuffer(pcm.subarray(i, i + 1152));
+    if (out.length) chunks.push(new Uint8Array(out));
+    if ((i / 1152) % 800 === 0) await new Promise((r) => setTimeout(r, 0));
+  }
+  const end = enc.flush();
+  if (end.length) chunks.push(new Uint8Array(end));
+  return new Blob(chunks, { type: "audio/mpeg" });
+}
+
 export async function resample(buf: AudioBuffer, rate: number, channels = 1): Promise<AudioBuffer> {
   const length = Math.ceil(buf.duration * rate);
   const ctx = new OfflineAudioContext(channels, length, rate);

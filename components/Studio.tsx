@@ -9,7 +9,7 @@ import StepScenes from "./StepScenes";
 import StepUpload from "./StepUpload";
 
 const STEPS = [
-  { n: 1, label: "Audio Upload", sub: "MP3 / M4A / WAV" },
+  { n: 1, label: "Reel Link → MP3", sub: "ya file upload" },
   { n: 2, label: "Scenes + AI Director", sub: "Transcribe · animate" },
   { n: 3, label: "Render 3 Platforms", sub: "IG · YT · FB" },
 ] as const;

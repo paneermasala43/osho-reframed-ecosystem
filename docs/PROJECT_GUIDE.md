@@ -62,11 +62,14 @@ app/
   page.tsx              renders <Studio/>
   globals.css           theme tokens (gold accent #f2c14e), glitch + marquee CSS
   icon.png, apple-icon.png   favicons from the DP
-  api/director/route.ts Auto AI Director (Gemini if GEMINI_API_KEY, else Pollinations)
+  api/director/route.ts Auto AI Director, Gemini only (browser falls back to Pollinations)
+  api/extract/route.ts  reel link → media URL (engines: instagram session / cobalt / public)
+  api/media/route.ts    streaming CDN proxy (allowlisted hosts)
+  api/transcribe/route.ts Groq Whisper cloud transcription (GROQ_API_KEY)
 components/
   Studio.tsx            header (DP + name), 3-step nav (locked while rendering), footer
-  StepUpload.tsx        Step 1: drop audio → MP3 → Media Tray
-  DownloaderSites.tsx   dropdown of third-party downloader sites + "Website band hai?" remover
+  StepUpload.tsx        Step 1: link box (top) + file upload fallback → MP3 → Media Tray
+  LinkToMp3.tsx         reel link → /api/extract → /api/media → MP3; engine dropdown + "not working?" remover
   WatermarkCard.tsx     saved DP + @username preview; Edit → upload/text → Save
   ProjectsPanel.tsx     saved projects (open/delete)
   StepScenes.tsx        Step 2: Whisper, subtitle editor, hook line, scene list, live preview, project save
@@ -90,6 +93,7 @@ lib/
   exporter.ts           exportMp4() (WebCodecs via mediabunny) + renderCover() PNG
   branding.ts           username/logo persistence helpers (localStorage)
   projects.ts           saved projects in localStorage
+  server/extract.ts     Instagram/Cobalt resolvers, DASH audio picker, proxy allowlist
   mediaStore.ts         IndexedDB "osho-reframed-ecosystem" / store "media"; quota check → falls back to download
   fonts.ts              next/font setup, CAPTION_FONT, ensureCaptionFont()
   engine/
@@ -155,21 +159,56 @@ netlify.toml            build config + env var notes
 | localStorage `ore.settings` | username, showWatermark, captions, progressBar, music, musicVolume |
 | localStorage `ore.logo` | custom watermark logo (320×320 PNG data URL); absent = default DP |
 | localStorage `ore.projects` | saved projects (max 30): segments, scenes, AI plan, mediaId of the audio |
-| localStorage `ore.removedSites`, `ore.lastSite` | downloader dropdown state |
+| localStorage `ore.hiddenEngines`, `ore.lastEngine` | link engine dropdown state |
 
 Clearing site data in the browser wipes all of this. Nothing is on a server.
 
 ---
 
-## 8. Downloader sites (Step 1)
+## 8. Link → MP3 (Step 1, inside the app)
 
-`components/DownloaderSites.tsx` holds the `SITES` list: FastVideoSave, SnapInsta, SaveInsta, SSSInstagram, FastDL, iGram, Inflact, Indown, SnapSave, SaveFrom.
+Flow:
+1. `components/LinkToMp3.tsx` posts `{url, engine}` to `/api/extract`.
+2. `lib/server/extract.ts` finds the reel's media URL.
+3. The browser streams it through `/api/media` (CDN proxy with a host allowlist), keeps it in memory, converts it to MP3 (`StepUpload.processBlob`) and stores **only the MP3** in the Media Tray. No external site opens and no MP4 lands on the device.
 
-- These sites have **no public API** and block server requests, so the app does **not** fetch from them. It copies the pasted link to the clipboard and opens the chosen site in a new tab. The user downloads the MP3 there and drops it into Step 1.
-- The red "Website band hai? / not working?" link lets the user remove dead sites (saved in localStorage) and restore them later.
-- To add or remove a site permanently, edit `SITES`.
+Engines (dropdown; the red "Website band hai? / not working?" link hides an engine, saved in localStorage `ore.hiddenEngines`):
 
-The old in-app Instagram extractor was removed on purpose (Instagram blocks server IPs).
+| Engine | Needs (Netlify env vars) | Notes |
+|---|---|---|
+| Auto | — | tries instagram → cobalt → public |
+| Instagram (login session) | `IG_SESSIONID` (+ optional `IG_DS_USER_ID`, `IG_CSRFTOKEN`) | `GET /api/v1/media/{id}/info/`. Takes the **audio-only DASH track** (small, exact reel sound); falls back to the smallest video version. |
+| Cobalt (open-source) | `COBALT_API_URL` (+ `COBALT_API_KEY`) | a self-hosted [cobalt](https://github.com/imputnet/cobalt) instance; requests `downloadMode: audio`, mp3 |
+| Instagram public | — | anonymous GraphQL / embed. **Since 2025 Instagram returns 401 for anonymous requests** (tested Dec 2026), so expect failure. |
+
+**How the owner sets `IG_SESSIONID`** (use a SPARE Instagram account, never the main page account — Instagram may flag logins used from server IPs):
+1. Log in to the spare account on instagram.com in Chrome.
+2. Open DevTools (F12) → Application → Cookies → `https://www.instagram.com`.
+3. Copy the value of `sessionid` (and optionally `ds_user_id`, `csrftoken`).
+4. Netlify → Site configuration → Environment variables → add `IG_SESSIONID` = that value. Then Deploys → Trigger deploy.
+5. If links start failing with "session expire", repeat with a fresh cookie.
+
+This value is a secret: it lives only in Netlify env vars, never in the repo, chat or docs.
+
+Upload (drag & drop) remains below the link box as the always-working fallback.
+
+## 8b. Transcription speed
+
+`StepScenes` probes capabilities on load (`probeCapabilities`) and picks the fastest high-quality option:
+
+1. **Cloud Best**: Groq `whisper-large-v3` via `/api/transcribe`.
+   - Needs env `GROQ_API_KEY` (free at console.groq.com; optional `GROQ_MODEL`).
+   - The browser uploads a 16 kHz mono 48 kbps MP3 (~360 KB/min), and 1 min of audio takes ~2–5 s.
+   - Limits: Netlify body limit 6 MB ≈ 15 min of audio; function time limit ~26 s.
+2. **GPU Best**: `onnx-community/whisper-large-v3-turbo` on WebGPU (needs shader-f16).
+   - ~800 MB download once, then it comes from the browser cache.
+   - Much better Hindi than small.
+3. **Balanced**: `Xenova/whisper-small`, on WebGPU if present, else multi-threaded WASM.
+4. **Fast**: `Xenova/whisper-base`.
+
+Multi-threaded WASM needs cross-origin isolation. `next.config.ts` sends `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: credentialless`. Any new third-party embed must be CORS-friendly or it will be blocked.
+
+The AI Director's free fallback (Pollinations) is called **from the browser**, so it is not limited by serverless timeouts. `/api/director` only handles Gemini (when `GEMINI_API_KEY` is set).
 
 ---
 
@@ -183,9 +222,15 @@ npm run build      # must pass before pushing
 
 **Deploy:** push to `main` on GitHub (`paneermasala43/osho-reframed-ecosystem`). Netlify auto-builds using `netlify.toml` (`npm run build`, publish `.next`, Node 22, official Next.js runtime).
 
-**Optional env vars** (Netlify → Site configuration → Environment variables):
-- `GEMINI_API_KEY`
-- `GEMINI_MODEL`
+**Optional env vars** (Netlify → Site configuration → Environment variables; redeploy after changing):
+
+| Var | Effect |
+|---|---|
+| `IG_SESSIONID` (+`IG_DS_USER_ID`, `IG_CSRFTOKEN`) | enables Link → MP3 (spare Instagram account cookie) |
+| `GROQ_API_KEY` (+`GROQ_MODEL`) | Cloud Best transcription (~5 s/min) |
+| `GEMINI_API_KEY` (+`GEMINI_MODEL`) | Auto AI Director uses Gemini |
+| `COBALT_API_URL` (+`COBALT_API_KEY`) | Cobalt link engine |
+| `DIRECTOR_SERVER_POLLINATIONS=1` | also try Pollinations server-side |
 
 **Pushing from the owner's Windows PC:**
 - Git is at `C:\Program Files\Git\cmd\git.exe`. Credentials are handled by Git Credential Manager; first-time login uses the GitHub device flow (github.com/login/device).

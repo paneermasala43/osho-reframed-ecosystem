@@ -1,0 +1,190 @@
+/**
+ * Server-side Instagram reel → audio URL resolver (used by /api/extract).
+ *
+ * Since 2025 Instagram returns 401 for anonymous requests, so the reliable engine
+ * needs a logged-in session of a (spare) account, configured ONLY as Netlify env vars:
+ *   IG_SESSIONID   (required)  value of the "sessionid" cookie
+ *   IG_DS_USER_ID  (optional)  value of the "ds_user_id" cookie
+ *   IG_CSRFTOKEN   (optional)  value of the "csrftoken" cookie
+ * Optional second engine: a self-hosted Cobalt instance (COBALT_API_URL, COBALT_API_KEY).
+ */
+
+export type EngineId = "instagram" | "cobalt" | "public";
+
+export interface Resolved {
+  mediaUrl: string;
+  kind: "audio" | "video";
+  engine: EngineId;
+}
+
+const UA =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+const IG_APP_ID = "936619743392459";
+const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+export const REEL_RE = /instagram\.com\/(?:[A-Za-z0-9_.]+\/)?(?:reel|reels|p|tv)\/([A-Za-z0-9_-]{5,})/i;
+
+export function engineStatus(): Record<EngineId, boolean> {
+  return {
+    instagram: !!process.env.IG_SESSIONID,
+    cobalt: !!process.env.COBALT_API_URL,
+    public: true,
+  };
+}
+
+function shortcodeToId(code: string): string {
+  let id = BigInt(0);
+  for (const ch of code.slice(0, 11)) id = id * BigInt(64) + BigInt(ALPHABET.indexOf(ch));
+  return id.toString();
+}
+
+async function timed(url: string, init: RequestInit = {}, ms = 9000) {
+  const ac = new AbortController();
+  const t = setTimeout(() => ac.abort(), ms);
+  try {
+    return await fetch(url, { ...init, signal: ac.signal, cache: "no-store" });
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+function decodeEntities(s: string) {
+  return s.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+}
+
+/** Audio-only track from the DASH manifest (small, exactly the reel's sound). */
+function audioFromDash(manifest: string | undefined): string | null {
+  if (!manifest) return null;
+  const sets = manifest.split(/<AdaptationSet/i).slice(1);
+  for (const set of sets) {
+    const head = set.slice(0, 400);
+    if (!/contentType="audio"|mimeType="audio/i.test(head)) continue;
+    const m = set.match(/<BaseURL>([^<]+)<\/BaseURL>/i);
+    if (m) return decodeEntities(m[1].trim());
+  }
+  return null;
+}
+
+interface IgItem {
+  video_dash_manifest?: string;
+  video_versions?: { url: string; width?: number; height?: number }[];
+  carousel_media?: IgItem[];
+}
+
+function pickFromItem(item: IgItem | undefined): { url: string; kind: "audio" | "video" } | null {
+  if (!item) return null;
+  const media = item.video_versions?.length ? item : item.carousel_media?.find((c) => c.video_versions?.length);
+  if (!media) return null;
+  const a = audioFromDash(media.video_dash_manifest);
+  if (a) return { url: a, kind: "audio" };
+  const v = [...(media.video_versions ?? [])].sort((x, y) => (x.width ?? 0) - (y.width ?? 0))[0];
+  return v ? { url: v.url, kind: "video" } : null;
+}
+
+async function viaSession(code: string): Promise<Resolved | null> {
+  const sid = process.env.IG_SESSIONID;
+  if (!sid) return null;
+  const cookie = [
+    `sessionid=${sid}`,
+    process.env.IG_DS_USER_ID ? `ds_user_id=${process.env.IG_DS_USER_ID}` : "",
+    process.env.IG_CSRFTOKEN ? `csrftoken=${process.env.IG_CSRFTOKEN}` : "",
+  ]
+    .filter(Boolean)
+    .join("; ");
+  const headers: Record<string, string> = {
+    "User-Agent": UA,
+    Accept: "*/*",
+    "Accept-Language": "en-US,en;q=0.9",
+    "X-IG-App-ID": IG_APP_ID,
+    "X-Requested-With": "XMLHttpRequest",
+    Referer: `https://www.instagram.com/reel/${code}/`,
+    Cookie: cookie,
+  };
+  if (process.env.IG_CSRFTOKEN) headers["X-CSRFToken"] = process.env.IG_CSRFTOKEN;
+  const r = await timed(`https://www.instagram.com/api/v1/media/${shortcodeToId(code)}/info/`, { headers });
+  if (r.status === 401 || r.status === 403) throw new Error("Instagram session expire ho gaya (IG_SESSIONID naya daalo).");
+  if (!r.ok) return null;
+  const j = await r.json().catch(() => null);
+  const pick = pickFromItem(j?.items?.[0]);
+  return pick ? { mediaUrl: pick.url, kind: pick.kind, engine: "instagram" } : null;
+}
+
+async function viaCobalt(url: string): Promise<Resolved | null> {
+  const api = process.env.COBALT_API_URL;
+  if (!api) return null;
+  const headers: Record<string, string> = { Accept: "application/json", "Content-Type": "application/json" };
+  if (process.env.COBALT_API_KEY) headers.Authorization = `Api-Key ${process.env.COBALT_API_KEY}`;
+  const r = await timed(api, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ url, downloadMode: "audio", audioFormat: "mp3", audioBitrate: "320" }),
+  });
+  if (!r.ok) return null;
+  const j = await r.json().catch(() => null);
+  if ((j?.status === "tunnel" || j?.status === "redirect") && j.url) return { mediaUrl: j.url, kind: "audio", engine: "cobalt" };
+  if (j?.status === "picker" && j.audio) return { mediaUrl: j.audio, kind: "audio", engine: "cobalt" };
+  return null;
+}
+
+/** Anonymous attempts — Instagram usually blocks these now, kept as a free last try. */
+async function viaPublic(code: string): Promise<Resolved | null> {
+  const variables = JSON.stringify({ shortcode: code, fetch_tagged_user_count: null, hoisted_comment_id: null, hoisted_reply_id: null });
+  try {
+    const r = await timed(
+      `https://www.instagram.com/graphql/query/?doc_id=8845758582119845&variables=${encodeURIComponent(variables)}`,
+      { headers: { "User-Agent": UA, "X-IG-App-ID": IG_APP_ID, "X-Requested-With": "XMLHttpRequest", Referer: `https://www.instagram.com/reel/${code}/` } }
+    );
+    if (r.ok) {
+      const j = await r.json().catch(() => null);
+      const m = j?.data?.xdt_shortcode_media || j?.data?.shortcode_media;
+      if (m?.video_url) return { mediaUrl: m.video_url, kind: "video", engine: "public" };
+    }
+  } catch {}
+  try {
+    const r = await timed(`https://www.instagram.com/p/${code}/embed/captioned/`, { headers: { "User-Agent": UA } });
+    if (r.ok) {
+      const html = await r.text();
+      const m = html.match(/"video_url":"((?:[^"\\]|\\.)+)"/);
+      if (m) return { mediaUrl: JSON.parse(`"${m[1]}"`), kind: "video", engine: "public" };
+    }
+  } catch {}
+  return null;
+}
+
+export async function resolveReel(rawUrl: string, engine: EngineId | "auto"): Promise<Resolved> {
+  const m = rawUrl.match(REEL_RE);
+  if (!m) throw new Error("Ye Instagram reel ka sahi link nahi lag raha. Example: https://www.instagram.com/reel/XXXX/");
+  const code = m[1];
+  const clean = `https://www.instagram.com/reel/${code}/`;
+  const order: EngineId[] = engine === "auto" ? ["instagram", "cobalt", "public"] : [engine];
+  const errors: string[] = [];
+  for (const e of order) {
+    try {
+      const res = e === "instagram" ? await viaSession(code) : e === "cobalt" ? await viaCobalt(clean) : await viaPublic(code);
+      if (res) return res;
+      errors.push(`${e}: no media`);
+    } catch (err) {
+      errors.push(`${e}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+  const st = engineStatus();
+  const hint = !st.instagram
+    ? " Instagram ab bina login ke reel nahi deta — Netlify mein IG_SESSIONID set karo (docs/PROJECT_GUIDE.md → Link se MP3)."
+    : " Reel private ho sakti hai, ya session expire ho gaya.";
+  throw new Error(`Audio nahi mila (${errors.join("; ")}).${hint}`);
+}
+
+/** Hosts the media proxy may fetch from. */
+export function proxyAllowed(u: URL): boolean {
+  if (u.protocol !== "https:") return false;
+  const h = u.hostname.toLowerCase();
+  if (h.endsWith(".cdninstagram.com") || h.endsWith(".fbcdn.net")) return true;
+  const cobalt = process.env.COBALT_API_URL;
+  if (cobalt) {
+    try {
+      if (h === new URL(cobalt).hostname.toLowerCase()) return true;
+    } catch {}
+  }
+  return false;
+}
+
+export const PROXY_HEADERS = { "User-Agent": UA, Referer: "https://www.instagram.com/" };
