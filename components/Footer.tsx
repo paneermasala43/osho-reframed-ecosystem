@@ -5,13 +5,13 @@ export default function Footer() {
   return (
     <footer className="mt-10 border-t border-line">
       <div className="mx-auto flex max-w-[1500px] flex-col items-center gap-4 px-4 py-10 text-center">
-        <p className="font-doto text-3xl font-black tracking-wider text-white sm:text-5xl">
+        <p className="font-doto text-3xl font-black tracking-wider text-foreground sm:text-5xl">
           made in INDIA with love <span className="font-sans">❤️</span>
         </p>
         <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-5">
           <p className="font-doto text-xl font-bold uppercase tracking-widest text-muted sm:text-2xl">
             owner -{" "}
-            <span className="glitch text-white" data-text="ROHAN KUMAR">
+            <span className="glitch text-foreground" data-text="ROHAN KUMAR">
               ROHAN KUMAR
             </span>
           </p>
