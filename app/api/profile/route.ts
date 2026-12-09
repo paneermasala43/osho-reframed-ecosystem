@@ -1,4 +1,4 @@
-import { listProfileReels } from "@/lib/server/extract";
+import { listProfileReels, probeProfileEndpoints } from "@/lib/server/extract";
 
 /**
  * GET /api/profile?username=x[&userId=..&cursor=..] → one page (~33 posts) of the account's reels.
@@ -8,6 +8,7 @@ export const maxDuration = 26;
 
 export async function GET(req: Request) {
   const sp = new URL(req.url).searchParams;
+  if (sp.get("probe") === "1") return Response.json(await probeProfileEndpoints(sp.get("username") || "instagram"));
   try {
     const page = await listProfileReels(sp.get("username") || "", sp.get("userId"), sp.get("cursor"));
     return Response.json(page);
