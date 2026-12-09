@@ -39,6 +39,8 @@ export default function ContentCalendar() {
   const [selected, setSelected] = useState<string>("");
   const [today, setToday] = useState("");
   const [copied, setCopied] = useState("");
+  const [pasteOpen, setPasteOpen] = useState(false);
+  const [pasted, setPasted] = useState("");
   const stripRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -108,6 +110,34 @@ export default function ContentCalendar() {
     }
   }
 
+  /** Backup when Instagram blocks profile listing: build the calendar from pasted reel links. */
+  function fromLinks() {
+    const codes: string[] = [];
+    for (const m of pasted.matchAll(/instagram\.com\/(?:[A-Za-z0-9_.]+\/)?(?:reel|reels|p|tv)\/([A-Za-z0-9_-]{5,})/gi))
+      if (!codes.includes(m[1])) codes.push(m[1]);
+    if (!codes.length) {
+      setError("Koi Instagram reel link nahi mila. Ek line mein ek link daalo.");
+      return;
+    }
+    setError("");
+    // stored newest-first; "Purane pehle" then shows them in the pasted order
+    const reels: CalReel[] = codes.map((code, i) => ({ code, taken: i, caption: `Reel ${i + 1}`, duration: 0, views: 0 })).reverse();
+    const prev = cal?.username === "links" ? cal : null;
+    const known = new Set(prev?.reels.map((r) => r.code));
+    const merged = prev ? [...reels.filter((r) => !known.has(r.code)), ...prev.reels] : reels;
+    saveCal({
+      username: "links",
+      fullName: "Paste kiye links",
+      reels: merged,
+      perDay: prev?.perDay ?? 1,
+      start: prev?.start ?? todayISO(),
+      order: "old",
+      fetchedAt: Date.now(),
+    });
+    setPasted("");
+    setPasteOpen(false);
+  }
+
   function update(p: Partial<CalState>) {
     if (cal) saveCal({ ...cal, ...p });
   }
@@ -137,6 +167,24 @@ export default function ContentCalendar() {
           {cal && cal.username === username.replace(/^@/, "").trim().toLowerCase() ? "Refresh" : "Load"}
         </Button>
       </div>
+      <button onClick={() => setPasteOpen(!pasteOpen)} className="mt-2 text-xs font-semibold text-accent">
+        {pasteOpen ? "▾" : "▸"} Ya reel links ki list paste karo (agar username wala ruk jaaye)
+      </button>
+      {pasteOpen && (
+        <div className="mt-2">
+          <textarea
+            value={pasted}
+            onChange={(e) => setPasted(e.target.value)}
+            rows={5}
+            placeholder={"https://www.instagram.com/reel/AAAA/\nhttps://www.instagram.com/reel/BBBB/\n…"}
+            className="w-full rounded-lg border border-line bg-black px-3 py-2 text-xs outline-none focus:border-accent"
+          />
+          <Button className="mt-2 w-full" disabled={!pasted.trim()} onClick={fromLinks}>
+            Calendar mein daalo
+          </Button>
+          <p className="mt-1 text-[10px] text-muted">Jitne chaho utne links, ek line mein ek. Jis kram mein daaloge usi kram mein dates lagengi. Dobara paste karoge to naye links aage jud jaayenge.</p>
+        </div>
+      )}
       <div className="mt-2 space-y-2">
         {loading && <Progress value={loading.pct} label={loading.label} />}
         {error && <Notice kind="error">{error}</Notice>}
@@ -145,8 +193,8 @@ export default function ContentCalendar() {
       {cal && days.length > 0 && (
         <>
           <p className="mt-3 text-xs text-muted">
-            <b className="text-foreground">@{cal.username}</b>
-            {cal.fullName ? ` · ${cal.fullName}` : ""} · {cal.reels.length} reels · {days.length} din ka content
+            <b className="text-foreground">{cal.username === "links" ? "Paste kiye links" : `@${cal.username}`}</b>
+            {cal.fullName && cal.username !== "links" ? ` · ${cal.fullName}` : ""} · {cal.reels.length} reels · {days.length} din ka content
           </p>
 
           <div className="mt-3 grid grid-cols-3 gap-2 text-[11px] text-muted">
