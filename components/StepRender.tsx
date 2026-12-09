@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatBytes, formatTime } from "@/lib/audio";
-import { cleanUsername } from "@/lib/branding";
+import { cleanUsername, loadImage } from "@/lib/branding";
 import { autopilotNext } from "@/lib/calendar";
-import { addResult } from "@/lib/results";
+import { addResult, afterDownload } from "@/lib/results";
 import { charCount, generatePosts, POST_LIMITS } from "@/lib/captions";
 import { fallbackCaptions } from "@/lib/director";
 import { ENV_FPS } from "@/lib/engine/render";
@@ -28,6 +28,7 @@ export default function StepRender() {
   const { audio, scenes, segments, ai, setAi, settings, updateSettings, refreshMedia, outputs, setOutputs, setRendering } = useStudio();
   const [postsBusy, setPostsBusy] = useState(false);
   const [copiedId, setCopiedId] = useState<PlatformId | null>(null);
+  const [downloaded, setDownloaded] = useState<Partial<Record<PlatformId, boolean>>>({});
   const logo = useLogo(settings.logoSrc);
   const [selected, setSelected] = useState<Record<PlatformId, boolean>>({ instagram: true, youtube: true, facebook: true });
   const [limits, setLimits] = useState({ youtube: DEFAULT_LIMITS.youtube!, facebook: DEFAULT_LIMITS.facebook! });
@@ -85,7 +86,7 @@ export default function StepRender() {
         captions: posts,
         downloaded: Object.fromEntries(ids.filter((k) => !saved[k]!.stored).map((k) => [k, true])),
       });
-      autopilotNext({ at: Date.now(), ok: true });
+      autopilotNext({ at: Date.now(), ok: true, captions: posts });
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autopilot, audio, scenes, cuts, busy]);
@@ -124,6 +125,7 @@ export default function StepRender() {
     setError(null);
     setOutputs([]);
     savedRef.current = {};
+    setDownloaded({});
     setRendering(true);
     const ac = new AbortController();
     abortRef.current = ac;
@@ -132,6 +134,8 @@ export default function StepRender() {
     const cache = new Map<string, { video: Blob; cover: Blob; length: number }>();
     try {
       await ensureCaptionFont();
+      // the logo may still be loading when the one-click pipeline starts the render
+      const logoImg = logo ?? (await loadImage(useStudio.getState().settings.logoSrc).catch(() => loadImage("/brand/dp.png").catch(() => null)));
       const done: Output[] = [];
       for (let k = 0; k < list.length; k++) {
         const p = list[k];
@@ -148,8 +152,7 @@ export default function StepRender() {
             endCard: true,
             hook: meta.hook,
             settings: s,
-            logo,
-            imageSlots: useStudio.getState().slots,
+            logo: logoImg,
           });
           const label = `${k + 1}/${list.length} · ${p.label} (${formatTime(project.duration)}${trimmed ? ", smart trim" : ""})`;
           setBusy({ label: `${label} — audio mix…`, pct: (k / list.length) * 100, eta: 0 });
@@ -264,7 +267,7 @@ export default function StepRender() {
                     <input
                       type="range"
                       min={p.id === "youtube" ? 30 : 20}
-                      max={p.id === "youtube" ? 170 : 90}
+                      max={p.id === "youtube" ? 175 : 87}
                       step={5}
                       value={limits[p.id]}
                       onChange={(e) => setLimits({ ...limits, [p.id]: Number(e.target.value) })}
@@ -316,8 +319,17 @@ export default function StepRender() {
             return (
               <Card key={o.id} title={p.label} right={<span className="text-[11px] text-muted">{formatTime(o.length)} · {formatBytes(o.video.size)}</span>}>
                 <video src={o.url} controls playsInline className="aspect-[9/16] w-full rounded-lg bg-black" />
-                <Button className="mt-3 w-full" onClick={() => downloadBlob(o.video, `${base}.mp4`)}>
-                  ⬇ Download {p.label}
+                <Button
+                  className="mt-3 w-full"
+                  onClick={() => {
+                    downloadBlob(o.video, `${base}.mp4`);
+                    // downloaded → remove this video's copy from the tool (the player keeps working)
+                    const id = savedRef.current[o.id]?.mediaId;
+                    if (id) setTimeout(() => void afterDownload(id).then(refreshMedia), 1500);
+                    setDownloaded((d) => ({ ...d, [o.id]: true }));
+                  }}
+                >
+                  {downloaded[o.id] ? "✓ Downloaded · dobara" : `⬇ Download ${p.label}`}
                 </Button>
                 <Button variant="ghost" className="mt-2 w-full text-xs" onClick={() => downloadBlob(o.cover, `${base}-cover.png`)}>
                   Cover / thumbnail PNG

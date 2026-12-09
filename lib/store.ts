@@ -100,7 +100,7 @@ interface StudioState {
 }
 
 export const useStudio = create<StudioState>((set, get) => ({
-  view: "home",
+  view: "advanced",
   setView: (view) => set({ view }),
   slots: [],
   setSlots: (slots) => set({ slots }),

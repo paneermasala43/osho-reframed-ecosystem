@@ -249,6 +249,28 @@ function banyan(ctx: Ctx, x: number, baseY: number, s: number, t: number, p: Pal
     ctx.beginPath();
     ctx.arc(px, py, r, 0, Math.PI * 2);
     ctx.fill();
+    // leaf texture: small leaf shapes, lit on the upper-left, dark on the lower-right
+    for (let k = 0; k < 34; k++) {
+      const la = rnd(i * 97 + k) * Math.PI * 2;
+      const ld = Math.sqrt(rnd(i * 53 + k * 7)) * r * 0.95;
+      const lx = px + Math.cos(la) * ld;
+      const ly = py + Math.sin(la) * ld;
+      const lit = (px - lx) / r + (py - ly) / r;
+      ctx.fillStyle = lit > 0.3 ? rgba(p.canopyLight, 0.55) : lit < -0.5 ? "rgba(0,0,0,0.22)" : rgba(p.canopy, 0.6);
+      ctx.beginPath();
+      ctx.ellipse(lx, ly, 15 * s, 7 * s, la + Math.sin(t * 0.9 + k) * 0.15, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  // scalloped leafy edge so the canopy never looks like plain circles
+  for (let i = 0; i < 70; i++) {
+    const a = (i / 70) * Math.PI * 2;
+    const ex = cx + Math.cos(a) * 560 * s + Math.sin(t * 0.8 + i) * 3 * s;
+    const ey = cy + Math.sin(a) * 270 * s;
+    ctx.fillStyle = rgba(mix(p.canopy, "#000000", 0.15), 0.9);
+    ctx.beginPath();
+    ctx.ellipse(ex, ey, 26 * s, 12 * s, a, 0, Math.PI * 2);
+    ctx.fill();
   }
 }
 

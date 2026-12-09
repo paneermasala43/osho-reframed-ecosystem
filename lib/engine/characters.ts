@@ -7,15 +7,16 @@ import { clamp, Ctx, easeInOut, ellipse, glow, lerp, noise, OUTLINE, rgba } from
 /*  terracotta shawl. Designed as an original cartoon persona.        */
 /* ------------------------------------------------------------------ */
 
-const SKIN = "#c68a5f";
-const SKIN_DARK = "#9d6542";
-const ROBE = "#efe6d3";
-const ROBE_SHADE = "#cdbfa3";
-const SHAWL = "#b4532a";
-const SHAWL_DARK = "#8a3a1b";
-const GOLD = "#e3b04b";
-const BEARD = "#f5f3ee";
-const BEARD_SHADE = "#c9c4bb";
+const SKIN = "#c8916b";
+const SKIN_LIGHT = "#f0c8a2";
+const SKIN_DARK = "#8f5a3b";
+const ROBE = "#7a2633";
+const ROBE_LIGHT = "#a3404d";
+const ROBE_SHADE = "#4a141e";
+const INNER = "#efe4cf";
+const GOLD = "#d9a441";
+const BEARD = "#f7f5f0";
+const BEARD_SHADE = "#bdb8b0";
 
 export interface GuruState {
   t: number;
@@ -228,7 +229,7 @@ export function drawGuru(ctx: Ctx, x: number, y: number, s: number, st: GuruStat
 
   // crossed legs
   const legG = ctx.createLinearGradient(0, -130, 0, 10);
-  legG.addColorStop(0, sil ? "#0b0a12" : ROBE);
+  legG.addColorStop(0, sil ? "#0b0a12" : ROBE_LIGHT);
   legG.addColorStop(1, sil ? "#0b0a12" : ROBE_SHADE);
   ctx.fillStyle = legG;
   ctx.strokeStyle = OUTLINE;
@@ -241,7 +242,7 @@ export function drawGuru(ctx: Ctx, x: number, y: number, s: number, st: GuruStat
   ctx.fill();
   ctx.stroke();
   if (!sil) {
-    ctx.strokeStyle = rgba(ROBE_SHADE, 0.9);
+    ctx.strokeStyle = rgba(ROBE_SHADE, 0.75);
     ctx.lineWidth = 4;
     for (let i = -2; i <= 2; i++) {
       ctx.beginPath();
@@ -255,7 +256,7 @@ export function drawGuru(ctx: Ctx, x: number, y: number, s: number, st: GuruStat
   ctx.save();
   ctx.translate(0, breathe * 0.4);
   const bodyG = ctx.createLinearGradient(-200, -340, 200, -80);
-  bodyG.addColorStop(0, sil ? "#0b0a12" : "#fbf5e8");
+  bodyG.addColorStop(0, sil ? "#0b0a12" : ROBE_LIGHT);
   bodyG.addColorStop(1, sil ? "#0b0a12" : ROBE_SHADE);
   ctx.fillStyle = bodyG;
   ctx.beginPath();
@@ -269,29 +270,61 @@ export function drawGuru(ctx: Ctx, x: number, y: number, s: number, st: GuruStat
   ctx.stroke();
 
   if (!sil) {
-    // terracotta shawl over left shoulder with gold trim
-    ctx.fillStyle = SHAWL;
+    // cream inner garment in the V-neck
+    ctx.fillStyle = INNER;
     ctx.beginPath();
-    ctx.moveTo(-150, -342);
-    ctx.bezierCurveTo(-60, -360, 10, -300, 60, -230);
-    ctx.bezierCurveTo(110, -165, 170, -120, 226, -100);
-    ctx.lineTo(150, -95);
-    ctx.bezierCurveTo(60, -140, 0, -200, -60, -250);
-    ctx.bezierCurveTo(-120, -300, -200, -300, -215, -200);
-    ctx.bezierCurveTo(-215, -280, -190, -330, -150, -342);
+    ctx.moveTo(-70, -350);
+    ctx.lineTo(0, -170);
+    ctx.lineTo(70, -350);
+    ctx.closePath();
     ctx.fill();
-    ctx.strokeStyle = GOLD;
-    ctx.lineWidth = 7;
+    // robe lapels with gold embroidered edge
+    for (const sx of [-1, 1]) {
+      ctx.fillStyle = sx < 0 ? ROBE_LIGHT : ROBE;
+      ctx.beginPath();
+      ctx.moveTo(sx * 70, -352);
+      ctx.lineTo(0, -168);
+      ctx.lineTo(sx * 40, -150);
+      ctx.bezierCurveTo(sx * 90, -230, sx * 120, -300, sx * 150, -340);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = GOLD;
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(sx * 70, -352);
+      ctx.lineTo(0, -168);
+      ctx.stroke();
+      ctx.strokeStyle = rgba(GOLD, 0.55);
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 6]);
+      ctx.beginPath();
+      ctx.moveTo(sx * 82, -350);
+      ctx.lineTo(sx * 10, -178);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    // soft vertical folds
+    ctx.lineCap = "round";
+    for (let i = 0; i < 6; i++) {
+      const fx = -190 + i * 76;
+      const fg = ctx.createLinearGradient(fx - 14, 0, fx + 14, 0);
+      fg.addColorStop(0, "rgba(0,0,0,0)");
+      fg.addColorStop(0.5, "rgba(20,0,6,0.28)");
+      fg.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.strokeStyle = fg;
+      ctx.lineWidth = 22;
+      ctx.beginPath();
+      ctx.moveTo(fx + 10, -300 + Math.abs(i - 2.5) * 12);
+      ctx.quadraticCurveTo(fx - 6, -200, fx + 4, -100);
+      ctx.stroke();
+    }
+    // shoulder sheen (warm key light from the lamp, cool rim from the moon)
+    glow(ctx, -120, -320, 90, "#ffcf9a", 0.16);
+    ctx.strokeStyle = "rgba(170,190,255,0.35)";
+    ctx.lineWidth = 5;
     ctx.beginPath();
-    ctx.moveTo(-150, -342);
-    ctx.bezierCurveTo(-60, -360, 10, -300, 60, -230);
-    ctx.bezierCurveTo(110, -165, 170, -120, 226, -100);
-    ctx.stroke();
-    ctx.strokeStyle = SHAWL_DARK;
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.moveTo(-60, -250);
-    ctx.bezierCurveTo(-20, -220, 20, -190, 50, -160);
+    ctx.moveTo(150, -340);
+    ctx.bezierCurveTo(200, -300, 225, -190, 225, -100);
     ctx.stroke();
   }
   ctx.restore();
@@ -323,151 +356,281 @@ export function drawGuru(ctx: Ctx, x: number, y: number, s: number, st: GuruStat
 
 function drawHead(ctx: Ctx, st: GuruState, sil: boolean) {
   const dark = "#0b0a12";
-  const jaw = st.mouth * 9;
+  const jaw = st.mouth * 10;
   const sway = Math.sin(st.t * 1.1) * 4;
 
-  // side hair (behind)
-  ctx.fillStyle = sil ? dark : "#e9e5dc";
-  for (const sx of [-1, 1]) {
-    ctx.beginPath();
-    ctx.moveTo(sx * 60, -40);
-    ctx.bezierCurveTo(sx * 105, -50, sx * 110, 10, sx * 92, 50);
-    ctx.bezierCurveTo(sx * 80, 70, sx * 62, 50, sx * 58, 30);
-    ctx.fill();
-  }
-
-  // ears
-  ctx.fillStyle = sil ? dark : SKIN_DARK;
-  ellipse(ctx, -76, -6, 13, 24);
-  ctx.fill();
-  ellipse(ctx, 76, -6, 13, 24);
-  ctx.fill();
-
-  // head
-  const hg = ctx.createRadialGradient(-25, -60, 10, 0, -10, 110);
-  hg.addColorStop(0, sil ? dark : "#dca27a");
-  hg.addColorStop(1, sil ? dark : SKIN);
-  ctx.fillStyle = hg;
-  ctx.strokeStyle = OUTLINE;
-  ctx.lineWidth = 3;
-  ellipse(ctx, 0, -12, 74, 92);
-  ctx.fill();
-  ctx.stroke();
   if (sil) {
-    // beard silhouette only
     ctx.fillStyle = dark;
+    ellipse(ctx, 0, -16, 74, 96);
+    ctx.fill();
     beardPath(ctx, jaw, sway);
     ctx.fill();
     return;
   }
 
-  // bald crown highlight
-  ctx.fillStyle = "rgba(255,240,220,0.35)";
-  ellipse(ctx, -20, -78, 32, 16, -0.3);
-  ctx.fill();
-
-  // eyebrows (white, bushy, gently raised on emphasis)
-  const browUp = st.emphasis * 5;
-  ctx.strokeStyle = "#f2efe9";
-  ctx.lineWidth = 9;
+  // soft white side hair from the temples down into the beard (behind the ears)
   ctx.lineCap = "round";
   for (const sx of [-1, 1]) {
+    const hg2 = ctx.createLinearGradient(sx * 60, -60, sx * 100, 90);
+    hg2.addColorStop(0, "#f4f2ee");
+    hg2.addColorStop(1, "#cfcac2");
+    ctx.fillStyle = hg2;
     ctx.beginPath();
-    ctx.moveTo(sx * 14, -36 - browUp);
-    ctx.quadraticCurveTo(sx * 32, -48 - browUp, sx * 52, -38 - browUp);
-    ctx.stroke();
+    ctx.moveTo(sx * 58, -62);
+    ctx.bezierCurveTo(sx * 92, -58, sx * 108, -10 + sway * 0.2, sx * 104, 40);
+    ctx.bezierCurveTo(sx * 102, 70, sx * 92, 92, sx * 78, 100);
+    ctx.lineTo(sx * 60, 40);
+    ctx.closePath();
+    ctx.fill();
+    for (let i = 0; i < 12; i++) {
+      const k = i / 11;
+      ctx.strokeStyle = i % 3 === 0 ? "rgba(170,165,158,0.6)" : "rgba(255,255,255,0.7)";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(sx * (62 + k * 8), -56 + k * 12);
+      ctx.bezierCurveTo(sx * (92 + k * 8), -36 + k * 10, sx * (100 + k * 2), 20 + k * 10, sx * (82 + k * 6), 92 - k * 10);
+      ctx.stroke();
+    }
   }
 
-  // eyes — heavy, serene lids
-  const open = st.blink ? 0.02 : 0.5 + st.emphasis * 0.15;
-  const look = (st.look ?? 0) * 4;
+  // ears
   for (const sx of [-1, 1]) {
-    const ex = sx * 30;
-    const ey = -16;
-    ctx.save();
-    ctx.beginPath();
-    ctx.ellipse(ex, ey, 17, 11, 0, 0, Math.PI * 2);
-    ctx.clip();
-    ctx.fillStyle = "#fbf6ee";
-    ctx.fillRect(ex - 20, ey - 14, 40, 28);
-    ctx.fillStyle = "#3a2316";
-    ellipse(ctx, ex + look, ey + 2, 8.5, 8.5);
-    ctx.fill();
-    ctx.fillStyle = "#fff";
-    ellipse(ctx, ex + look + 3, ey - 1, 2.4, 2.4);
-    ctx.fill();
-    // upper lid
     ctx.fillStyle = SKIN_DARK;
-    ctx.fillRect(ex - 20, ey - 14, 40, 22 * (1 - open));
-    ctx.restore();
-    ctx.strokeStyle = "#3b2418";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(ex - 18, ey - 11 + 22 * (1 - open));
-    ctx.quadraticCurveTo(ex, ey - 13 + 22 * (1 - open), ex + 18, ey - 11 + 22 * (1 - open));
-    ctx.stroke();
+    ellipse(ctx, sx * 75, -4, 14, 26);
+    ctx.fill();
+    ctx.fillStyle = rgba("#5c3420", 0.6);
+    ellipse(ctx, sx * 76, -2, 6, 15);
+    ctx.fill();
   }
 
-  // nose
-  ctx.strokeStyle = rgba(SKIN_DARK, 0.95);
+  // head: tall dome, painted with soft light
+  const hg = ctx.createRadialGradient(-28, -78, 8, 0, -20, 118);
+  hg.addColorStop(0, SKIN_LIGHT);
+  hg.addColorStop(0.45, SKIN);
+  hg.addColorStop(1, SKIN_DARK);
+  ctx.fillStyle = hg;
+  ctx.beginPath();
+  ctx.moveTo(-70, 20);
+  ctx.bezierCurveTo(-82, -40, -74, -112, 0, -116);
+  ctx.bezierCurveTo(74, -112, 82, -40, 70, 20);
+  ctx.bezierCurveTo(60, 60, 30, 78, 0, 80);
+  ctx.bezierCurveTo(-30, 78, -60, 60, -70, 20);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = "rgba(60,30,18,0.35)";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  // shine on the bald crown + cool moon rim on the right
+  ctx.fillStyle = "rgba(255,246,232,0.42)";
+  ellipse(ctx, -24, -88, 30, 13, -0.35);
+  ctx.fill();
+  ctx.fillStyle = "rgba(255,246,232,0.7)";
+  ellipse(ctx, -30, -92, 9, 4, -0.35);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(175,195,255,0.45)";
   ctx.lineWidth = 4;
   ctx.beginPath();
-  ctx.moveTo(-3, -6);
-  ctx.quadraticCurveTo(-12, 20, -2, 24);
-  ctx.quadraticCurveTo(6, 26, 12, 20);
+  ctx.moveTo(40, -104);
+  ctx.bezierCurveTo(72, -84, 80, -30, 72, 14);
   ctx.stroke();
-
-  // cheeks warmth
-  glow(ctx, -42, 14, 22, "#e07a5f", 0.25);
-  glow(ctx, 42, 14, 22, "#e07a5f", 0.25);
-
-  // mouth (visible in beard)
-  ctx.fillStyle = "#3d1a14";
-  ellipse(ctx, 0, 44 + jaw * 0.5, 15 + st.mouth * 4, 2.5 + st.mouth * 11);
-  ctx.fill();
-
-  // beard
-  const bg = ctx.createLinearGradient(0, 20, 0, 270);
-  bg.addColorStop(0, BEARD);
-  bg.addColorStop(1, BEARD_SHADE);
-  ctx.fillStyle = bg;
-  ctx.strokeStyle = "rgba(90,80,70,0.45)";
-  ctx.lineWidth = 3;
-  beardPath(ctx, jaw, sway);
-  ctx.fill();
-  ctx.stroke();
-  // strands
-  ctx.strokeStyle = "rgba(160,150,140,0.55)";
-  ctx.lineWidth = 2.5;
-  for (let i = -4; i <= 4; i++) {
+  // temple shading + forehead lines
+  glow(ctx, -62, -30, 30, "#6b3f27", 0.25);
+  glow(ctx, 62, -30, 30, "#6b3f27", 0.25);
+  ctx.strokeStyle = "rgba(110,62,38,0.35)";
+  ctx.lineWidth = 1.8;
+  for (let i = 0; i < 3; i++) {
     ctx.beginPath();
-    ctx.moveTo(i * 12, 70 + jaw);
-    ctx.bezierCurveTo(i * 14 + sway, 130 + jaw, i * 10 + sway * 1.5, 190 + jaw, i * 6 + sway * 2, 230 + jaw - Math.abs(i) * 12);
+    ctx.moveTo(-34 + i * 3, -66 + i * 8);
+    ctx.quadraticCurveTo(0, -72 + i * 8 - st.emphasis * 3, 34 - i * 3, -66 + i * 8);
     ctx.stroke();
   }
-  // moustache
-  ctx.fillStyle = "#faf8f4";
-  ctx.strokeStyle = "rgba(90,80,70,0.4)";
+
+  // eye sockets (soft depth)
+  for (const sx of [-1, 1]) glow(ctx, sx * 30, -20, 28, "#5a3220", 0.32);
+
+  // eyebrows: thick, silver, rising toward the outer ends (the master's intense look)
+  const browUp = st.emphasis * 6;
   for (const sx of [-1, 1]) {
+    for (let i = 0; i < 16; i++) {
+      const k = i / 15;
+      const bx = sx * (12 + k * 46);
+      const by = -40 - Math.sin(k * Math.PI * 0.85) * 12 - k * 6 - browUp;
+      ctx.strokeStyle = i % 3 === 0 ? "rgba(180,176,170,0.95)" : "rgba(246,244,240,0.95)";
+      ctx.lineWidth = 3.4 - k * 1.2;
+      ctx.beginPath();
+      ctx.moveTo(bx, by + 4);
+      ctx.lineTo(bx + sx * 9, by - 4 - k * 3);
+      ctx.stroke();
+    }
+  }
+
+  // eyes: large, luminous, deep dark irises
+  const open = st.blink ? 0.02 : 0.82 + st.emphasis * 0.18;
+  const look = (st.look ?? 0) * 5;
+  for (const sx of [-1, 1]) {
+    const ex = sx * 30;
+    const ey = -18;
+    const rw = 19;
+    const rh = 11.5 * open + 0.6;
+    ctx.save();
     ctx.beginPath();
-    ctx.moveTo(0, 30);
-    ctx.bezierCurveTo(sx * 18, 24, sx * 40, 30, sx * 50, 56);
-    ctx.bezierCurveTo(sx * 38, 46, sx * 20, 42, 0, 40);
+    ctx.moveTo(ex - rw, ey);
+    ctx.quadraticCurveTo(ex - rw * 0.2, ey - rh * 1.55, ex + rw, ey - 1);
+    ctx.quadraticCurveTo(ex + rw * 0.1, ey + rh * 1.15, ex - rw, ey);
+    ctx.closePath();
+    ctx.fillStyle = "#f6efe4";
     ctx.fill();
+    ctx.clip();
+    const ig = ctx.createRadialGradient(ex + look, ey - 1, 1, ex + look, ey - 1, 11);
+    ig.addColorStop(0, "#3a2414");
+    ig.addColorStop(0.65, "#1c110a");
+    ig.addColorStop(1, "#0b0705");
+    ctx.fillStyle = ig;
+    ellipse(ctx, ex + look, ey - 1, 10.5, 10.5);
+    ctx.fill();
+    ctx.fillStyle = "#050302";
+    ellipse(ctx, ex + look, ey - 1, 4.6, 4.6);
+    ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,0.95)";
+    ellipse(ctx, ex + look + 3.8, ey - 5, 3, 3);
+    ctx.fill();
+    ctx.fillStyle = "rgba(255,230,190,0.6)";
+    ellipse(ctx, ex + look - 3.5, ey + 3.5, 1.5, 1.5);
+    ctx.fill();
+    // lid shadow on the eyeball
+    ctx.fillStyle = "rgba(80,40,20,0.28)";
+    ctx.fillRect(ex - rw, ey - rh * 1.6, rw * 2, rh * 0.7);
+    ctx.restore();
+    // upper lash line + crease, lower lid
+    ctx.strokeStyle = "#24140c";
+    ctx.lineWidth = 3.4;
+    ctx.beginPath();
+    ctx.moveTo(ex - rw - 1, ey + 0.5);
+    ctx.quadraticCurveTo(ex - rw * 0.2, ey - rh * 1.6, ex + rw + 1, ey - 1);
     ctx.stroke();
+    ctx.strokeStyle = "rgba(90,50,30,0.55)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(ex - rw * 0.85, ey - 7);
+    ctx.quadraticCurveTo(ex, ey - 9 - rh * 1.45, ex + rw * 0.9, ey - 8);
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(90,50,30,0.4)";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(ex - rw * 0.8, ey + 3);
+    ctx.quadraticCurveTo(ex, ey + rh * 1.2 + 2, ex + rw * 0.85, ey + 2);
+    ctx.stroke();
+  }
+
+  // nose: long and strong, with bridge light and soft nostrils
+  ctx.fillStyle = "rgba(255,226,196,0.45)";
+  ctx.beginPath();
+  ctx.moveTo(-3, -24);
+  ctx.quadraticCurveTo(-6, 4, -2, 22);
+  ctx.lineTo(4, 22);
+  ctx.quadraticCurveTo(2, 4, 3, -24);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(110,60,36,0.75)";
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  ctx.moveTo(-7, -22);
+  ctx.quadraticCurveTo(-12, 8, -14, 22);
+  ctx.quadraticCurveTo(-10, 32, 0, 31);
+  ctx.quadraticCurveTo(10, 32, 14, 22);
+  ctx.stroke();
+  ctx.fillStyle = "rgba(70,36,22,0.6)";
+  ellipse(ctx, -7, 27, 4, 2.4, 0.3);
+  ctx.fill();
+  ellipse(ctx, 7, 27, 4, 2.4, -0.3);
+  ctx.fill();
+
+  // cheekbones
+  glow(ctx, -44, 10, 22, "#e8a07a", 0.28);
+  glow(ctx, 44, 10, 22, "#e8a07a", 0.28);
+
+  // mouth opening under the moustache
+  ctx.fillStyle = "#2a100b";
+  ellipse(ctx, 0, 50 + jaw * 0.5, 14 + st.mouth * 4, 2 + st.mouth * 10);
+  ctx.fill();
+  if (st.mouth > 0.25) {
+    ctx.fillStyle = "rgba(240,230,220,0.8)";
+    ellipse(ctx, 0, 44 + jaw * 0.2, 9, 2);
+    ctx.fill();
+  }
+
+  // long flowing beard
+  const bg = ctx.createLinearGradient(0, 20, 0, 330);
+  bg.addColorStop(0, BEARD);
+  bg.addColorStop(0.6, "#e8e5df");
+  bg.addColorStop(1, BEARD_SHADE);
+  ctx.fillStyle = bg;
+  beardPath(ctx, jaw, sway);
+  ctx.fill();
+  // inner shadow toward the chin
+  ctx.save();
+  beardPath(ctx, jaw, sway);
+  ctx.clip();
+  glow(ctx, 0, 70 + jaw, 60, "#8f8a82", 0.35);
+  glow(ctx, 60, 160, 90, "#9aa4c8", 0.18);
+  // hundreds of hair strands
+  for (let i = 0; i < 70; i++) {
+    const u = (i / 69) * 2 - 1;
+    const seed = Math.sin(i * 12.9898) * 43758.5453;
+    const r = seed - Math.floor(seed);
+    const x0 = u * 80;
+    const len = 230 + (1 - Math.abs(u)) * 60 - r * 40;
+    const sw = sway * (1 + r);
+    ctx.strokeStyle = r > 0.8 ? "rgba(150,145,138,0.55)" : r > 0.4 ? "rgba(255,255,255,0.75)" : "rgba(200,196,190,0.5)";
+    ctx.lineWidth = 1.2 + r * 1.6;
+    ctx.beginPath();
+    ctx.moveTo(x0, 40 + jaw + Math.abs(u) * -30);
+    ctx.bezierCurveTo(x0 * 1.12 + sw * 0.4, 120 + jaw, x0 * 0.95 + sw + Math.sin(i) * 8, 210 + jaw, x0 * 0.6 + sw * 1.8, 40 + len + jaw);
+    ctx.stroke();
+  }
+  ctx.restore();
+  ctx.strokeStyle = "rgba(120,112,104,0.35)";
+  ctx.lineWidth = 2;
+  beardPath(ctx, jaw, sway);
+  ctx.stroke();
+
+  // thick drooping moustache flowing into the beard
+  for (const sx of [-1, 1]) {
+    const mg = ctx.createLinearGradient(0, 28, sx * 60, 80);
+    mg.addColorStop(0, "#ffffff");
+    mg.addColorStop(1, "#d6d2cb");
+    ctx.fillStyle = mg;
+    ctx.beginPath();
+    ctx.moveTo(0, 33);
+    ctx.bezierCurveTo(sx * 20, 26, sx * 44, 32, sx * 56, 74);
+    ctx.bezierCurveTo(sx * 46, 66, sx * 30, 52, sx * 4, 46);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = "rgba(150,144,136,0.6)";
+    ctx.lineWidth = 1.4;
+    for (let i = 0; i < 6; i++) {
+      ctx.beginPath();
+      ctx.moveTo(sx * (4 + i * 4), 36 + i);
+      ctx.quadraticCurveTo(sx * (26 + i * 4), 40 + i * 2, sx * (44 + i * 2), 66 + i);
+      ctx.stroke();
+    }
   }
 }
 
 function beardPath(ctx: Ctx, jaw: number, sway: number) {
+  // full, rounded, gently wavy beard reaching the chest
   ctx.beginPath();
-  ctx.moveTo(-70, 0);
-  ctx.bezierCurveTo(-78, 60, -70, 120, -50 + sway, 190 + jaw);
-  ctx.bezierCurveTo(-30 + sway, 240 + jaw, -10 + sway * 2, 268 + jaw, 4 + sway * 2, 282 + jaw);
-  ctx.bezierCurveTo(14 + sway * 2, 262 + jaw, 40 + sway, 230 + jaw, 54 + sway, 190 + jaw);
-  ctx.bezierCurveTo(72, 120, 78, 60, 70, 0);
-  ctx.bezierCurveTo(60, 30, 40, 52, 22, 54 + jaw);
-  ctx.quadraticCurveTo(0, 62 + jaw, -22, 54 + jaw);
-  ctx.bezierCurveTo(-40, 52, -60, 30, -70, 0);
+  ctx.moveTo(-74, -6);
+  ctx.bezierCurveTo(-96, 60, -102, 150, -84 + sway, 232 + jaw);
+  ctx.bezierCurveTo(-72 + sway, 270 + jaw, -56 + sway, 286 + jaw, -44 + sway * 1.5, 300 + jaw);
+  ctx.quadraticCurveTo(-30 + sway * 1.5, 318 + jaw, -16 + sway * 2, 312 + jaw);
+  ctx.quadraticCurveTo(-6 + sway * 2, 334 + jaw, 6 + sway * 2, 330 + jaw);
+  ctx.quadraticCurveTo(20 + sway * 2, 334 + jaw, 28 + sway * 1.5, 312 + jaw);
+  ctx.quadraticCurveTo(44 + sway * 1.5, 314 + jaw, 52 + sway, 296 + jaw);
+  ctx.bezierCurveTo(66 + sway, 282 + jaw, 80 + sway, 264 + jaw, 88 + sway, 230 + jaw);
+  ctx.bezierCurveTo(104, 150, 98, 60, 74, -6);
+  ctx.bezierCurveTo(64, 30, 44, 58, 24, 62 + jaw);
+  ctx.quadraticCurveTo(0, 70 + jaw, -24, 62 + jaw);
+  ctx.bezierCurveTo(-44, 58, -64, 30, -74, -6);
   ctx.closePath();
 }
 

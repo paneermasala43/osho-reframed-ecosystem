@@ -70,9 +70,8 @@ export default function ContentCalendar() {
       const codes = [...new Set(m[2].split(",").filter((x) => x.length >= 5))];
       history.replaceState(null, "", location.pathname + location.search);
       if (codes.length && c && c.username !== name) {
-        setError(`Ek page pehle se juda hai: @${c.username}. @${name} jodne ke liye pehle Home par "Unlink page" dabao, phir bookmark dobara dabao.`);
+        setError(`Ek page pehle se juda hai: @${c.username}. @${name} jodne ke liye pehle neeche laal "Unlink page" dabao, phir bookmark dobara dabao.`);
         useStudio.getState().setStep(1);
-        useStudio.getState().setView("advanced");
       } else if (codes.length) {
         const prev = c?.username === name ? c : null;
         const now = Math.floor(Date.now() / 1000);
@@ -113,7 +112,7 @@ export default function ContentCalendar() {
     if (!name) return;
     const linked = loadCal();
     if (linked && linked.username !== name) {
-      setError(`Ek page pehle se juda hai: @${linked.username}. Naya page jodne ke liye pehle Home par "Unlink page" dabao.`);
+      setError(`Ek page pehle se juda hai: @${linked.username}. Naya page jodne ke liye pehle neeche laal "Unlink page" dabao.`);
       return;
     }
     setError("");
@@ -175,7 +174,7 @@ export default function ContentCalendar() {
     }
     const linked = loadCal();
     if (linked && linked.username !== "links") {
-      setError(`Ek page pehle se juda hai: @${linked.username}. Naya page jodne ke liye pehle Home par "Unlink page" dabao.`);
+      setError(`Ek page pehle se juda hai: @${linked.username}. Naya page jodne ke liye pehle neeche laal "Unlink page" dabao.`);
       return;
     }
     setError("");
@@ -195,6 +194,20 @@ export default function ContentCalendar() {
     });
     setPasted("");
     setPasteOpen(false);
+  }
+
+  /** The page stays linked (saved in this browser) until the user unlinks it here. */
+  function unlinkPage() {
+    if (!cal) return;
+    const left = cal.reels.filter((r) => !done[r.code]?.ok).length;
+    const name = cal.username === "links" ? "Paste kiye links" : `@${cal.username}`;
+    if (!window.confirm(`${name} ko unlink karein?${left > 0 ? ` Abhi ${left} reels baaki hain.` : ""}
+
+Jo reels ban chuke hain wo yaad rahenge (kabhi repeat nahi honge).`)) return;
+    saveCal(null);
+    setUsername("");
+    setImported("");
+    setError("");
   }
 
   function update(p: Partial<CalState>) {
@@ -314,6 +327,9 @@ export default function ContentCalendar() {
             <b className="text-foreground">{cal.username === "links" ? "Paste kiye links" : `@${cal.username}`}</b>
             {cal.fullName && cal.username !== "links" ? ` · ${cal.fullName}` : ""} · {cal.reels.length} reels · {days.length} din ka content
           </p>
+          <button disabled={busy} onClick={unlinkPage} className="mt-1 text-[11px] font-semibold text-red-500 hover:underline disabled:opacity-40">
+            Unlink page · naya page add karo
+          </button>
 
           <div className="mt-3 grid grid-cols-3 gap-2 text-[11px] text-muted">
             <label>

@@ -2,14 +2,14 @@ import type { PlatformId, Scene, Segment } from "./types";
 
 export const PLATFORMS: { id: PlatformId; label: string; note: string }[] = [
   { id: "instagram", label: "Instagram Reel", note: "Full audio length" },
-  { id: "youtube", label: "YouTube Shorts", note: "Shorter Shorts usually get pushed more" },
-  { id: "facebook", label: "Facebook Reel", note: "30–60 s works best on Facebook" },
+  { id: "youtube", label: "YouTube Shorts", note: "Shorts 3 min tak — poori audio" },
+  { id: "facebook", label: "Facebook Reel", note: "Reels 90 sec tak — usse lambi baat poori line par khatam" },
 ];
 
 export const DEFAULT_LIMITS: Record<PlatformId, number | null> = {
   instagram: null,
-  youtube: 55,
-  facebook: 45,
+  youtube: 175, // Shorts allow up to 3 min (incl. the 2.5 s follow card)
+  facebook: 87, // Reels up to 90 s (incl. the follow card)
 };
 
 export const END_CARD_SECONDS = 2.5;
@@ -54,7 +54,8 @@ export function findCutPoint(
 
 function trimTrailingSilence(envelope: Float32Array, envFps: number, duration: number) {
   let i = envelope.length - 1;
-  while (i > 0 && envelope[i] < 0.04) i--;
+  // only real silence is trimmed, so soft last words are never cut
+  while (i > 0 && envelope[i] < 0.008) i--;
   return Math.min(duration, Math.max(1, (i + 6) / envFps));
 }
 

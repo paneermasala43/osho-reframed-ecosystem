@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { formatBytes, formatTime } from "@/lib/audio";
 import { deleteMedia, downloadBlob, MediaItem, storageEstimate } from "@/lib/mediaStore";
+import { afterDownload } from "@/lib/results";
 import { useStudio } from "@/lib/store";
 
 function ItemRow({ item }: { item: MediaItem }) {
@@ -58,7 +59,11 @@ function ItemRow({ item }: { item: MediaItem }) {
           </button>
         )}
         <button
-          onClick={() => downloadBlob(item.blob, item.name)}
+          onClick={() => {
+            downloadBlob(item.blob, item.name);
+            // downloaded videos leave the tool automatically, so nothing piles up
+            if (item.kind === "video") setTimeout(() => void afterDownload(item.id).then(refreshMedia), 1500);
+          }}
           className="rounded-md border border-line px-2 py-1 text-[11px] hover:border-neutral-500"
         >
           Download

@@ -36,6 +36,8 @@ export function mix(c1: string, c2: string, t: number): string {
 }
 
 function hex(c: string): [number, number, number] {
+  const m = c.match(/^rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+  if (m) return [Number(m[1]), Number(m[2]), Number(m[3])];
   const h = c.replace("#", "");
   const n = parseInt(h.length === 3 ? h.split("").map((x) => x + x).join("") : h, 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];

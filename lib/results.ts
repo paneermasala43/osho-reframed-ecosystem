@@ -70,8 +70,22 @@ async function wipe(r: ReelResult) {
   for (const v of r.videos) await deleteMedia(v.mediaId).catch(() => {});
   if (r.audioId) await deleteMedia(r.audioId).catch(() => {});
   const d = loadDone()[r.code];
-  // keep only "this reel was made" (so it never repeats); captions/text are removed too
-  markDone(r.code, { at: d?.at ?? Date.now(), ok: true });
+  // keep "this reel was made" (so it never repeats) + its small caption text
+  markDone(r.code, { at: d?.at ?? Date.now(), ok: true, captions: d?.captions ?? r.captions });
+}
+
+/**
+ * A video was downloaded: remove it from the tool. When all videos of a one-click reel
+ * are downloaded, its MP3 is removed too.
+ */
+export async function afterDownload(mediaId: string) {
+  const r = loadResults().find((x) => x.videos.some((v) => v.mediaId === mediaId));
+  if (r) {
+    const v = r.videos.find((x) => x.mediaId === mediaId)!;
+    const wiped = await markDownloaded(r.code, v.id);
+    if (wiped) save(loadResults().filter((x) => x.code !== r.code));
+  }
+  await deleteMedia(mediaId).catch(() => {});
 }
 
 export async function discardResult(code: string) {

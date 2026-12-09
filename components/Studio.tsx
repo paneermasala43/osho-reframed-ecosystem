@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { autoClean } from "@/lib/results";
 import { useStudio } from "@/lib/store";
-import Home from "./Home";
 import AutopilotBar from "./AutopilotBar";
 import Footer from "./Footer";
 import MediaTray from "./MediaTray";
@@ -18,7 +17,7 @@ const STEPS = [
 ] as const;
 
 export default function Studio() {
-  const { step, setStep, audio, scenes, refreshMedia, media, trayOpen, setTrayOpen, hydrateSettings, view, setView } = useStudio();
+  const { step, setStep, audio, scenes, refreshMedia, media, trayOpen, setTrayOpen, hydrateSettings } = useStudio();
   const [light, setLight] = useState(false);
 
   useEffect(() => {
@@ -44,14 +43,14 @@ export default function Studio() {
     <div className="flex min-h-screen flex-col">
       <header className="sticky top-0 z-30 border-b border-line bg-background/90 backdrop-blur">
         <div className="mx-auto flex max-w-[1500px] items-center justify-between gap-3 px-4 py-3">
-          <button onClick={() => setView("home")} className="flex min-w-0 items-center gap-3 text-left">
+          <div className="flex min-w-0 items-center gap-3 text-left">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/brand/dp.png" alt="OSHO REFRAMED" className="h-9 w-9 shrink-0 rounded-full border border-accent/60 object-cover" />
             <span className="min-w-0">
-              <span className="block truncate text-sm font-extrabold leading-tight tracking-wide">OSHO REFRAMED</span>
-              <span className="block truncate text-[11px] text-muted">Reel link → 3 videos, ek click mein</span>
+              <span className="block truncate text-sm font-extrabold leading-tight tracking-wide">OSHO REFRAMED ECOSYSTEM</span>
+              <span className="block truncate text-[11px] text-muted">Audio → animated story reel · IG · YT Shorts · FB</span>
             </span>
-          </button>
+          </div>
           <div className="flex shrink-0 items-center gap-2">
             <button
               onClick={toggleTheme}
@@ -61,15 +60,8 @@ export default function Studio() {
             >
               {light ? "🌙" : "☀️"}
             </button>
-            <button
-              onClick={() => setView(view === "home" ? "advanced" : "home")}
-              className="rounded-lg border border-line px-3 py-2 text-xs font-semibold hover:border-accent"
-            >
-              {view === "home" ? "⚙ Advanced" : "← Home"}
-            </button>
           </div>
         </div>
-        {view === "advanced" && (
         <nav className="mx-auto grid max-w-[1500px] grid-cols-3 gap-2 px-4 pb-3">
           {STEPS.map((s) => {
             const active = step === s.n;
@@ -101,20 +93,15 @@ export default function Studio() {
             Media Tray ({media.length})
           </button>
         </nav>
-        )}
       </header>
 
       <div className="mx-auto flex w-full max-w-[1500px] flex-1 gap-5 px-4 py-5">
         <main className="min-w-0 flex-1">
-          {view === "home" && <Home />}
-          {/* the pipeline steps stay mounted (hidden on Home) because they run the one-click stages */}
-          <div className={view === "home" ? "hidden" : ""}>
-            {step === 1 && <StepUpload />}
-            {step === 2 && <StepScenes />}
-            {step === 3 && <StepRender />}
-          </div>
+          {step === 1 && <StepUpload />}
+          {step === 2 && <StepScenes />}
+          {step === 3 && <StepRender />}
         </main>
-        {view === "advanced" && <MediaTray />}
+        <MediaTray />
       </div>
       <AutopilotBar />
       <Footer />
