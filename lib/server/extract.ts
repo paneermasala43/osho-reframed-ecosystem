@@ -80,13 +80,22 @@ function pickFromItem(item: IgItem | undefined): { url: string; kind: "audio" | 
   return v ? { url: v.url, kind: "video" } : null;
 }
 
+/** Env cookie values pasted from DevTools often carry spaces/newlines/quotes → invalid header. */
+function envCookie(name: string): string {
+  let v = (process.env[name] || "").replace(/[\s"';]/g, "");
+  if (v.toLowerCase().startsWith("sessionid=")) v = v.slice(10);
+  return v;
+}
+
 async function viaSession(code: string): Promise<Resolved | null> {
-  const sid = process.env.IG_SESSIONID;
+  const sid = envCookie("IG_SESSIONID");
   if (!sid) return null;
+  const ds = envCookie("IG_DS_USER_ID") || (decodeURIComponent(sid).match(/^(\d+):/)?.[1] ?? "");
+  const csrf = envCookie("IG_CSRFTOKEN");
   const cookie = [
     `sessionid=${sid}`,
-    process.env.IG_DS_USER_ID ? `ds_user_id=${process.env.IG_DS_USER_ID}` : "",
-    process.env.IG_CSRFTOKEN ? `csrftoken=${process.env.IG_CSRFTOKEN}` : "",
+    ds ? `ds_user_id=${ds}` : "",
+    csrf ? `csrftoken=${csrf}` : "",
   ]
     .filter(Boolean)
     .join("; ");
@@ -99,10 +108,10 @@ async function viaSession(code: string): Promise<Resolved | null> {
     Referer: `https://www.instagram.com/reel/${code}/`,
     Cookie: cookie,
   };
-  if (process.env.IG_CSRFTOKEN) headers["X-CSRFToken"] = process.env.IG_CSRFTOKEN;
+  if (csrf) headers["X-CSRFToken"] = csrf;
   const r = await timed(`https://www.instagram.com/api/v1/media/${shortcodeToId(code)}/info/`, { headers });
   if (r.status === 401 || r.status === 403) throw new Error("Instagram session expire ho gaya (IG_SESSIONID naya daalo).");
-  if (!r.ok) return null;
+  if (!r.ok) throw new Error(`Instagram ${r.status}`);
   const j = await r.json().catch(() => null);
   const pick = pickFromItem(j?.items?.[0]);
   return pick ? { mediaUrl: pick.url, kind: pick.kind, engine: "instagram" } : null;
@@ -163,7 +172,8 @@ export async function resolveReel(rawUrl: string, engine: EngineId | "auto"): Pr
       if (res) return res;
       errors.push(`${e}: no media`);
     } catch (err) {
-      errors.push(`${e}: ${err instanceof Error ? err.message : String(err)}`);
+      const cause = err instanceof Error && err.cause ? ` (${(err.cause as Error).message || String(err.cause)})` : "";
+      errors.push(`${e}: ${err instanceof Error ? err.message : String(err)}${cause}`);
     }
   }
   const st = engineStatus();
