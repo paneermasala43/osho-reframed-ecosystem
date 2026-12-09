@@ -104,7 +104,13 @@ export default function ContentCalendar() {
       saveCal(next);
       setSelected(prev ? selected : todayISO());
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      const msg = e instanceof Error ? e.message : String(e);
+      if (/rok diya|429/.test(msg)) {
+        setError(
+          "Instagram abhi server ko poore page ki list nahi de raha. Neeche reel links paste karo — ek-ek reel wala raasta chal raha hai, baaki sab same."
+        );
+        setPasteOpen(true);
+      } else setError(msg);
     } finally {
       setLoading(null);
     }
