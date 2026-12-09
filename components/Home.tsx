@@ -46,7 +46,8 @@ export default function Home() {
   }, []);
 
   const busy = !!autopilot;
-  const todayLeft = today ? today.codes.filter((c) => !done[c]) : [];
+  const todayLeft = today ? today.codes.filter((c) => !done[c]?.ok) : [];
+  const todayFailed = today ? today.codes.filter((c) => done[c] && !done[c].ok) : [];
 
   function openSetup() {
     useStudio.getState().setStep(1);
@@ -70,7 +71,7 @@ export default function Home() {
     setMsg("");
     const code = codeFromLink(link.trim());
     if (!code) return setMsg("Ye Instagram reel ka link nahi lag raha. Aisa hona chahiye: instagram.com/reel/…");
-    if (done[code] && !force) {
+    if (done[code]?.ok && !force) {
       setAgain(code);
       return setMsg(`Ye reel ${new Date(done[code].at).toLocaleDateString("hi-IN")} ko pehle hi ban chuki hai.`);
     }
@@ -135,8 +136,18 @@ export default function Home() {
                 onClick={() => startAutopilot(todayLeft)}
                 className="mt-4 w-full rounded-xl bg-accent py-3.5 text-base font-bold text-black transition hover:brightness-110 disabled:opacity-40"
               >
-                ▶ Aaj ke {todayLeft.length} video{todayLeft.length > 1 ? "s" : ""} banao
+                {todayFailed.length === todayLeft.length
+                  ? `↻ Dobara try karo (${todayLeft.length})`
+                  : `▶ Aaj ke ${todayLeft.length} video${todayLeft.length > 1 ? "s" : ""} banao`}
               </button>
+            )}
+            {!busy && todayFailed.length > 0 && (
+              <div className="mt-3 rounded-lg border border-red-500/30 bg-red-500/5 px-3 py-2 text-xs text-red-500">
+                <p className="font-semibold">Kyun nahi bana:</p>
+                {[...new Set(todayFailed.map((c) => done[c].error || "Pata nahi chala"))].map((e) => (
+                  <p key={e} className="mt-0.5">{e}</p>
+                ))}
+              </div>
             )}
           </>
         )}

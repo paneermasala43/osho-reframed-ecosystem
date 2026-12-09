@@ -108,13 +108,13 @@ function sessionHeaders(referer: string): Record<string, string> | null {
   return headers;
 }
 
-async function igJson(url: string, referer: string) {
+async function igJson(url: string, referer: string, notFound = "Ye username nahi mila.") {
   const headers = sessionHeaders(referer);
   if (!headers) throw new Error("Netlify mein IG_SESSIONID set nahi hai.");
   const r = await timed(url, { headers });
   if (r.status === 401 || r.status === 403) throw new Error("Instagram session expire ho gaya (IG_SESSIONID naya daalo).");
   if (r.status === 429) throw new Error("Instagram ne thodi der ke liye rok diya (bahut requests). 10–15 min baad try karo.");
-  if (r.status === 404) throw new Error("Ye username nahi mila.");
+  if (r.status === 404) throw new Error(notFound);
   if (!r.ok) throw new Error(`Instagram ${r.status}`);
   return r.json();
 }
@@ -229,7 +229,9 @@ export async function listProfileReels(
 
 async function viaSession(code: string): Promise<Resolved | null> {
   if (!sessionHeaders("")) return null;
-  const j = await igJson(`https://www.instagram.com/api/v1/media/${shortcodeToId(code)}/info/`, `https://www.instagram.com/reel/${code}/`);
+  const j = await igJson(`https://www.instagram.com/api/v1/media/${shortcodeToId(code)}/info/`, `https://www.instagram.com/reel/${code}/`,
+    "Instagram ne ye reel nahi di. Agar har reel par yahi aaye to IG_SESSIONID wala session logout/expire ho gaya hai: Netlify mein naya IG_SESSIONID daalo."
+  );
   const pick = pickFromItem(j?.items?.[0]);
   return pick ? { mediaUrl: pick.url, kind: pick.kind, engine: "instagram" } : null;
 }

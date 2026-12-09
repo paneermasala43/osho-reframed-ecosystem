@@ -118,15 +118,15 @@ export function todaysReels(): Today | null {
   const done = loadDone();
   const date = todayISO();
   const list = (cal.order === "new" ? cal.reels : [...cal.reels].reverse()).map((r) => r.code);
-  const made = list.filter((c) => done[c]).length;
+  const made = list.filter((c) => done[c]?.ok).length;
   let saved: { date: string; user: string; codes: string[] } | null = null;
   try {
     saved = JSON.parse(localStorage.getItem(DAILY_KEY) || "null");
   } catch {}
   if (saved && saved.date === date && saved.user === cal.username && saved.codes.length)
     return { date, codes: saved.codes, username: cal.username, total: list.length, made };
-  // a reel that was made (or failed) is in `done` and is never picked again
-  const codes = list.filter((c) => !done[c]).slice(0, PER_DAY);
+  // a reel that was made is never picked again; a failing one gets 3 chances, then it is skipped
+  const codes = list.filter((c) => !done[c]?.ok && (done[c]?.fails ?? 0) < 3).slice(0, PER_DAY);
   try {
     localStorage.setItem(DAILY_KEY, JSON.stringify({ date, user: cal.username, codes }));
   } catch {}

@@ -29,6 +29,8 @@ export interface DoneInfo {
   ok: boolean;
   error?: string;
   captions?: { instagram: string; youtube: string; facebook: string };
+  /** how many times this reel failed (after 3 it is skipped for good) */
+  fails?: number;
 }
 
 const KEY = "ore.calendar";
@@ -122,7 +124,7 @@ export function autopilotNext(info: DoneInfo) {
   const st = useStudio.getState();
   const a = st.autopilot;
   if (!a) return;
-  markDone(a.code, info);
+  markDone(a.code, info.ok ? info : { ...info, fails: (loadDone()[a.code]?.fails ?? 0) + 1 });
   if (a.queue.length) st.setAutopilot({ code: a.queue[0], stage: "fetch", label: "Agla reel…", queue: a.queue.slice(1) });
   else st.setAutopilot(null);
 }
