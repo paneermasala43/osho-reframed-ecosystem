@@ -16,6 +16,7 @@ import {
   todayISO,
   unmarkDone,
 } from "@/lib/calendar";
+import { bookmarkletCode } from "@/lib/bookmarklet";
 import { useStudio } from "@/lib/store";
 import { Button, Card, Notice, Progress } from "./ui";
 
@@ -40,6 +41,11 @@ export default function ContentCalendar() {
   const [today, setToday] = useState("");
   const [copied, setCopied] = useState("");
   const [pasteOpen, setPasteOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [graph, setGraph] = useState<boolean | null>(null);
+  const [bmCode, setBmCode] = useState("");
+  const [imported, setImported] = useState("");
+  const bmRef = useRef<HTMLAnchorElement>(null);
   const [pasted, setPasted] = useState("");
   const stripRef = useRef<HTMLDivElement>(null);
 
@@ -52,8 +58,42 @@ export default function ContentCalendar() {
     setToday(todayISO());
     const c = loadCal();
     if (c) setUsername(c.username);
+    setBmCode(bookmarkletCode(location.origin));
+    fetch("/api/extract")
+      .then((r) => r.json())
+      .then((j) => setGraph(!!j?.engines?.graph))
+      .catch(() => setGraph(false));
+    // reels sent by the 1-click bookmark: #ore-links=username:code1,code2,…
+    const m = location.hash.match(/^#ore-links=([^:]+):([A-Za-z0-9_,-]+)/);
+    if (m) {
+      const name = decodeURIComponent(m[1]).toLowerCase();
+      const codes = [...new Set(m[2].split(",").filter((x) => x.length >= 5))];
+      history.replaceState(null, "", location.pathname + location.search);
+      if (codes.length) {
+        const prev = c?.username === name ? c : null;
+        const now = Math.floor(Date.now() / 1000);
+        const old = new Map(prev?.reels.map((r) => [r.code, r]));
+        const reels: CalReel[] = codes.map((code, i) => old.get(code) ?? { code, taken: now - i, caption: "", duration: 0, views: 0 });
+        saveCal({
+          username: name,
+          fullName: prev?.fullName ?? "",
+          reels,
+          perDay: prev?.perDay ?? 1,
+          start: prev?.start ?? todayISO(),
+          order: prev?.order ?? "old",
+          fetchedAt: Date.now(),
+        });
+        setUsername(name);
+        setImported(`@${name} ke ${codes.length} reels calendar mein aa gaye ✓`);
+      }
+    }
     return onCalendarChange(sync);
   }, []);
+
+  // React blocks javascript: URLs in JSX, so the bookmark link's href is set directly
+  useEffect(() => {
+    if (bmCode) bmRef.current?.setAttribute("href", bmCode);
+  }, [bmCode, helpOpen]);
 
   const days = useMemo(() => (cal ? buildDays(cal) : []), [cal]);
   const day = days.find((d) => d.date === selected) ?? days.find((d) => d.date >= today) ?? days[days.length - 1];
@@ -106,10 +146,8 @@ export default function ContentCalendar() {
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       if (/rok diya|429/.test(msg)) {
-        setError(
-          "Instagram abhi server ko poore page ki list nahi de raha. Neeche reel links paste karo — ek-ek reel wala raasta chal raha hai, baaki sab same."
-        );
-        setPasteOpen(true);
+        setError("Instagram hamare server ko poore page ki list nahi deta. Neeche wala 1-click bookmark use karo — 1 baar lagao, phir bas page kholo aur dabao.");
+        setHelpOpen(true);
       } else setError(msg);
     } finally {
       setLoading(null);
@@ -173,6 +211,65 @@ export default function ContentCalendar() {
           {cal && cal.username === username.replace(/^@/, "").trim().toLowerCase() ? "Refresh" : "Load"}
         </Button>
       </div>
+      {imported && <Notice kind="ok">{imported}</Notice>}
+      {graph === false && (
+        <div className="mt-3 rounded-xl border border-accent/40 bg-accent/5 p-3">
+          <button onClick={() => setHelpOpen(!helpOpen)} className="w-full text-left text-xs font-bold text-accent">
+            {helpOpen ? "▾" : "▸"} 📌 1-click: Instagram page se saare reels laao (sirf ek baar setup)
+          </button>
+          {helpOpen && (
+            <div className="mt-2 space-y-3 text-[11px] leading-relaxed text-muted">
+              <div>
+                <p className="font-semibold text-foreground">Laptop / PC (Chrome)</p>
+                <ol className="list-decimal pl-4">
+                  <li>
+                    Bookmarks bar dikhao: <b>Ctrl+Shift+B</b>.
+                  </li>
+                  <li>
+                    Ye button pakad kar bookmarks bar par kheench do (drag):{" "}
+                    <a
+                      ref={bmRef}
+                      onClick={(e) => e.preventDefault()}
+                      className="ml-1 inline-block cursor-grab rounded-full bg-accent px-3 py-1 font-bold text-black"
+                    >
+                      📌 OSHO Reels
+                    </a>
+                  </li>
+                  <li>
+                    instagram.com par jis page ke reels chahiye uski <b>profile</b> kholo (instagram.com/username), phir bar mein <b>📌 OSHO Reels</b> dabao.
+                  </li>
+                  <li>Saare reels apne aap ginkar ye tool khulega aur calendar ban jayega.</li>
+                </ol>
+              </div>
+              <div>
+                <p className="font-semibold text-foreground">Phone (Chrome Android)</p>
+                <ol className="list-decimal pl-4">
+                  <li>
+                    <button
+                      className="font-semibold text-accent underline"
+                      onClick={() => {
+                        void navigator.clipboard.writeText(bmCode).catch(() => {});
+                        setCopied("bm");
+                        setTimeout(() => setCopied(""), 2000);
+                      }}
+                    >
+                      {copied === "bm" ? "Copied ✓" : "Ye code copy karo"}
+                    </button>
+                  </li>
+                  <li>Chrome mein koi bhi page bookmark karo (⭐), phir us bookmark ko Edit karo: naam <b>oshoreels</b>, URL mein copy kiya code paste karke Save.</li>
+                  <li>
+                    Chrome mein instagram.com par page ki profile kholo → address bar mein <b>oshoreels</b> likho → neeche jo bookmark dikhe us par tap karo.
+                  </li>
+                </ol>
+              </div>
+              <p>
+                Ye aapke apne logged-in Instagram par, aapke browser se, dheere-dheere (har page ke beech 1.2 sec) reels padhta hai — waise hi jaise aap scroll
+                karte. Ek page par 1–2 baar hi chalao, baar-baar nahi.
+              </p>
+            </div>
+          )}
+        </div>
+      )}
       <button onClick={() => setPasteOpen(!pasteOpen)} className="mt-2 text-xs font-semibold text-accent">
         {pasteOpen ? "▾" : "▸"} Ya reel links ki list paste karo (agar username wala ruk jaaye)
       </button>

@@ -23,8 +23,9 @@ const IG_APP_ID = "936619743392459";
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 export const REEL_RE = /instagram\.com\/(?:[A-Za-z0-9_.]+\/)?(?:reel|reels|p|tv)\/([A-Za-z0-9_-]{5,})/i;
 
-export function engineStatus(): Record<EngineId, boolean> {
+export function engineStatus(): Record<EngineId | "graph", boolean> {
   return {
+    graph: !!(process.env.META_ACCESS_TOKEN && process.env.META_IG_USER_ID),
     instagram: !!process.env.IG_SESSIONID,
     cobalt: !!process.env.COBALT_API_URL,
     public: true,
@@ -126,6 +127,49 @@ export interface ProfileReel {
   views: number;
 }
 
+/**
+ * Official route: Instagram Graph API "Business Discovery". Lists the public media of any
+ * Business/Creator account by username. Needs (Netlify env, set by the owner):
+ *   META_ACCESS_TOKEN  long-lived token with instagram_basic + pages_show_list (+ business_management)
+ *   META_IG_USER_ID    the owner's own Instagram professional account id
+ */
+export function hasGraphApi() {
+  return !!(process.env.META_ACCESS_TOKEN && process.env.META_IG_USER_ID);
+}
+
+async function listViaGraph(name: string, cursor: string | null) {
+  const token = (process.env.META_ACCESS_TOKEN || "").trim();
+  const me = (process.env.META_IG_USER_ID || "").trim();
+  const mediaFields = "id,permalink,media_type,media_product_type,timestamp,caption,like_count";
+  const media = `media.limit(50)${cursor ? `.after(${cursor})` : ""}{${mediaFields}}`;
+  const fields = `business_discovery.username(${name}){id,username,name,media_count,${media}}`;
+  const url = `https://graph.facebook.com/${encodeURIComponent(me)}?fields=${encodeURIComponent(fields)}&access_token=${encodeURIComponent(token)}`;
+  const r = await timed(url, {}, 15000);
+  const j = await r.json().catch(() => null);
+  if (!r.ok || j?.error) {
+    const m: string = j?.error?.message || `Meta API ${r.status}`;
+    if (/does not exist|cannot be loaded|Invalid user id/i.test(m)) throw new Error("Ye username nahi mila, ya ye business/creator account nahi hai.");
+    if (/token|session has expired|OAuth/i.test(m)) throw new Error("Meta token expire/galat hai (META_ACCESS_TOKEN naya banao).");
+    if (/limit/i.test(m)) throw new Error("Meta API ki ghante ki limit poori ho gayi. 1 ghante baad try karo.");
+    throw new Error(m);
+  }
+  const bd = j.business_discovery;
+  type GMedia = { permalink?: string; media_type?: string; media_product_type?: string; timestamp?: string; caption?: string; like_count?: number };
+  const reels: ProfileReel[] = ((bd?.media?.data ?? []) as GMedia[])
+    .filter((m) => m.media_type === "VIDEO" || m.media_product_type === "REELS")
+    .map((m) => ({
+      code: m.permalink?.match(/\/(?:reel|reels|p|tv)\/([A-Za-z0-9_-]+)/)?.[1] ?? "",
+      taken: m.timestamp ? Math.floor(Date.parse(m.timestamp) / 1000) : 0,
+      caption: (m.caption ?? "").slice(0, 160),
+      duration: 0,
+      views: m.like_count ?? 0,
+    }))
+    .filter((m) => m.code);
+  const after = bd?.media?.paging?.cursors?.after;
+  const hasNext = !!bd?.media?.paging?.next;
+  return { userId: String(bd?.id ?? ""), fullName: bd?.name || "", reels, next: hasNext && after ? String(after) : null };
+}
+
 /** One page of a user's video posts (reels). Pass `cursor` from the previous page. */
 export async function listProfileReels(
   username: string,
@@ -134,6 +178,7 @@ export async function listProfileReels(
 ): Promise<{ userId: string; fullName: string; reels: ProfileReel[]; next: string | null }> {
   const name = username.replace(/^@/, "").trim().toLowerCase();
   if (!/^[a-z0-9._]{1,30}$/.test(name)) throw new Error("Username sahi nahi hai.");
+  if (hasGraphApi()) return listViaGraph(name, cursor);
   const referer = `https://www.instagram.com/${name}/`;
   let fullName = "";
   const q = new URLSearchParams({ count: "33" });

@@ -11,6 +11,7 @@
 #   IG_DS_USER_ID, IG_CSRFTOKEN - optional extra cookies for the same account
 #   GROQ_API_KEY   - free key from console.groq.com -> "Cloud Best" transcription (~5 s per minute)
 #   GEMINI_API_KEY - free Google AI Studio key -> "AI khud karega" director uses Gemini
+#   META_ACCESS_TOKEN, META_IG_USER_ID - official Graph API (Business Discovery): calendar loads any page by username
 #   COBALT_API_URL, COBALT_API_KEY - optional self-hosted cobalt instance (link engine)
 # Without them: link uses the (usually blocked) public engine, transcription runs on the
 # user's GPU/CPU, and the director uses the free Pollinations.ai endpoint from the browser.

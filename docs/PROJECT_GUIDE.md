@@ -259,3 +259,29 @@ npm run build      # must pass before pushing
    - `scenes`: `StepScenes` picks the best model (cloud > GPU turbo > small), transcribes, plans the scenes, then asks the AI director (`askDirector`). If the AI fails, the planned scenes are kept.
    - `render`: `StepRender.renderAll()` renders the selected platforms into the Media Tray, then `autopilotNext()` records the result and starts the next queued reel.
    - Stop: the bar's Stop button clears `autopilot`. The tab must stay open.
+
+### Loading a page's reels by username
+
+Instagram returns 429 when our serverless function asks for a whole profile with the session cookie. Two supported routes:
+
+**A. Official Meta Graph API: Business Discovery (recommended, fully username-only)**
+
+Works for any public Business/Creator account. One-time setup by the owner:
+1. Make one Instagram account **Professional** (Settings → Account type → Creator or Business).
+2. Create a Facebook Page and link that Instagram account to it (Page → Settings → Linked accounts → Instagram).
+3. developers.facebook.com → My Apps → **Create App** (type Business).
+4. Graph API Explorer (developers.facebook.com/tools/explorer):
+   - Choose the app and **User Token**.
+   - Add the permissions `instagram_basic`, `pages_show_list`, `pages_read_engagement`, `business_management`.
+   - Click **Generate Access Token** and approve.
+5. Access Token Debugger → **Extend Access Token**. This gives a long-lived token (~60 days).
+6. In the Explorer run `me/accounts?fields=name,instagram_business_account` and copy `instagram_business_account.id`.
+7. Netlify env vars: `META_ACCESS_TOKEN` (step 5) and `META_IG_USER_ID` (step 6). Then redeploy.
+
+When both env vars are set, `/api/profile` uses `listViaGraph()` and the calendar's username box works directly. Limit: 200 calls per hour.
+
+**B. 1-click bookmark (`lib/bookmarklet.ts`)**
+
+The user opens the profile on instagram.com in their own logged-in browser and taps the "📌 OSHO Reels" bookmark. It reads that profile's reels through Instagram's own web API (same page, same session, 1.2 s between pages, max 40 pages), then opens the tool at `#ore-links=username:code1,code2,…`. `ContentCalendar` imports that list into the calendar.
+
+The paste-links box remains as a last resort.
