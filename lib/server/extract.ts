@@ -270,35 +270,3 @@ export function proxyAllowed(u: URL): boolean {
 }
 
 export const PROXY_HEADERS = { "User-Agent": UA, Referer: "https://www.instagram.com/" };
-
-/** Diagnostic: HTTP status of several Instagram endpoints from this server (no secrets returned). */
-export async function probeProfileEndpoints(username: string) {
-  const name = username.replace(/^@/, "").trim().toLowerCase();
-  const web = sessionHeaders(`https://www.instagram.com/${name}/`);
-  if (!web) return { error: "no session" };
-  const appHeaders: Record<string, string> = {
-    ...web,
-    "User-Agent": "Instagram 361.0.0.35.82 Android (34/14; 420dpi; 1080x2340; Google; Pixel 7; panther; panther; en_US; 674675155)",
-    "X-IG-App-ID": "567067343352427",
-  };
-  delete appHeaders.Referer;
-  const tries: [string, string, Record<string, string>][] = [
-    ["www feed username", `https://www.instagram.com/api/v1/feed/user/${name}/username/?count=12`, web],
-    ["www web_profile_info", `https://www.instagram.com/api/v1/users/web_profile_info/?username=${name}`, web],
-    ["i. feed username (app)", `https://i.instagram.com/api/v1/feed/user/${name}/username/?count=12`, appHeaders],
-    ["i. web_profile_info (app)", `https://i.instagram.com/api/v1/users/web_profile_info/?username=${name}`, appHeaders],
-    ["www topsearch", `https://www.instagram.com/web/search/topsearch/?query=${name}`, web],
-    ["www user ?__a=1", `https://www.instagram.com/${name}/?__a=1&__d=dis`, web],
-  ];
-  const out: Record<string, string> = {};
-  for (const [label, url, headers] of tries) {
-    try {
-      const r = await timed(url, { headers }, 7000);
-      const body = await r.text();
-      out[label] = `${r.status} ${body.length}b ${/"pk"|"pk_id"|"id":"\d+"/.test(body) ? "has-id" : ""} ${/"items"/.test(body) ? "has-items" : ""}`.trim();
-    } catch (e) {
-      out[label] = `ERR ${e instanceof Error ? e.message : e}`;
-    }
-  }
-  return out;
-}
