@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { encodeSpeechMp3, formatTime, toWhisperInput } from "@/lib/audio";
+import { generateSlotImages, imageCount, planSlots } from "@/lib/aiImages";
 import { autopilotNext } from "@/lib/calendar";
 import { applyDirectorJson, askDirector, buildDirectorPrompt } from "@/lib/director";
 import { buildProject } from "@/lib/project";
@@ -40,6 +41,31 @@ export default function StepScenes() {
   const [saved, setSaved] = useState("");
   const [took, setTook] = useState("");
   const logo = useLogo(settings.logoSrc);
+  const slots = useStudio((s) => s.slots);
+  const [paintLabel, setPaintLabel] = useState("");
+  const [paintBusy, setPaintBusy] = useState(false);
+
+  async function makePaintings() {
+    if (!audio) return;
+    setPaintLabel("Shuru…");
+    setPaintBusy(true);
+    try {
+      let prompts = ai.images;
+      if (!prompts?.length) {
+        try {
+          const { text } = await askDirector(buildDirectorPrompt(scenes, segments, settings.username, imageCount(audio.duration)));
+          prompts = applyDirectorJson(text, scenes).plan.images;
+        } catch {}
+      }
+      const out = await generateSlotImages(planSlots(scenes, audio.duration, prompts), () => true, setPaintLabel);
+      useStudio.getState().setSlots(out);
+      setPaintLabel(`${out.filter((x) => x.img).length}/${out.length} paintings ready ✓`);
+    } catch (e) {
+      setPaintLabel(e instanceof Error ? e.message : String(e));
+    } finally {
+      setPaintBusy(false);
+    }
+  }
 
   const project = useMemo(
     () =>
@@ -53,9 +79,10 @@ export default function StepScenes() {
             hook: ai.hook ?? "",
             settings,
             logo,
+            imageSlots: slots,
           })
         : null,
-    [audio, scenes, segments, ai.hook, settings, logo]
+    [audio, scenes, segments, ai.hook, settings, logo, slots]
   );
 
   const autopilot = useStudio((s) => s.autopilot);
@@ -80,7 +107,7 @@ export default function StepScenes() {
       let plan = {};
       try {
         patchAutopilot({ label: "AI Director scenes, hook aur captions chun raha hai…" });
-        const { text } = await askDirector(buildDirectorPrompt(sc, segs, useStudio.getState().settings.username));
+        const { text } = await askDirector(buildDirectorPrompt(sc, segs, useStudio.getState().settings.username, imageCount(audio.duration)));
         const r = applyDirectorJson(text, sc);
         sc = r.scenes;
         plan = r.plan;
@@ -90,6 +117,13 @@ export default function StepScenes() {
       if (!alive()) return;
       setScenes(sc);
       setAi(plan);
+      // AI paintings for the scenes (free FLUX); failed ones fall back to the drawn scenes
+      useStudio.getState().patchAutopilot({ stage: "images", label: "AI paintings shuru…" });
+      const slots = await generateSlotImages(planSlots(sc, audio.duration, (plan as { images?: string[] }).images), alive, (label) =>
+        useStudio.getState().patchAutopilot({ label })
+      );
+      if (!alive()) return;
+      useStudio.getState().setSlots(slots);
       useStudio.getState().patchAutopilot({ stage: "render", label: "Render shuru…" });
       setStep(3);
     })().catch((e) => {
@@ -244,6 +278,29 @@ export default function StepScenes() {
         }} />}
 
         {scenes.length > 0 && (
+          <Card
+            title="🎨 AI painting scenes"
+            right={
+              <Button variant="ghost" onClick={() => void makePaintings()} disabled={paintBusy}>
+                {slots.some((x) => x.img) ? "Dobara banao" : "Paintings banao"}
+              </Button>
+            }
+          >
+            <p className="text-xs text-muted">
+              Har ~10 sec ke liye ek AI painting (free FLUX model), uspar halka zoom/pan. Free server 1 image / 45 sec deta hai, isliye 3–5 min lagte hain.
+            </p>
+            {paintLabel && <p className="mt-2 text-xs text-accent">{paintLabel}</p>}
+            {slots.some((x) => x.img) && (
+              <div className="mt-3 flex gap-2 overflow-x-auto">
+                {slots.map((x, i) => (
+                  <SlotThumb key={i} img={x.img} title={x.prompt} />
+                ))}
+              </div>
+            )}
+          </Card>
+        )}
+
+        {scenes.length > 0 && (
           <Card title="Hook line (pehle 2 sec, bada text)">
             <input
               value={ai.hook ?? ""}
@@ -332,6 +389,22 @@ export default function StepScenes() {
           )}
         </Card>
       </div>
+    </div>
+  );
+}
+
+function SlotThumb({ img, title }: { img: ImageBitmap | null; title: string }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const c = ref.current;
+    if (!c || !img) return;
+    c.getContext("2d")?.drawImage(img, 0, 0, c.width, c.height);
+  }, [img]);
+  return img ? (
+    <canvas ref={ref} width={72} height={128} title={title} className="h-32 w-[72px] shrink-0 rounded-md border border-line" />
+  ) : (
+    <div title={title} className="grid h-32 w-[72px] shrink-0 place-items-center rounded-md border border-dashed border-line text-[10px] text-muted">
+      drawing
     </div>
   );
 }

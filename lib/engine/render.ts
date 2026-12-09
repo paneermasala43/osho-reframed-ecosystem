@@ -147,6 +147,42 @@ export class Renderer {
     ctx.restore();
   }
 
+  /** AI painting with a slow Ken Burns move (direction changes per slot). */
+  private drawPainting(ctx: Ctx, i: number, t: number, alpha: number) {
+    const slot = this.project.imageSlots![i];
+    const img = slot.img!;
+    const end = Number.isFinite(slot.end) ? slot.end : this.project.duration;
+    const u = easeInOut(clamp((t - slot.start) / Math.max(1, end - slot.start)));
+    const cover = Math.max(W / img.width, H / img.height);
+    let zoom = 1.06;
+    let dx = 0;
+    let dy = 0;
+    switch (i % 4) {
+      case 0:
+        zoom = lerp(1.04, 1.18, u);
+        break;
+      case 1:
+        zoom = 1.14;
+        dx = lerp(-1, 1, u);
+        break;
+      case 2:
+        zoom = lerp(1.2, 1.05, u);
+        break;
+      case 3:
+        zoom = 1.14;
+        dy = lerp(1, -1, u);
+        break;
+    }
+    const w = img.width * cover * zoom;
+    const h = img.height * cover * zoom;
+    const x = (W - w) / 2 + dx * ((w - W) / 2);
+    const y = (H - h) / 2 + dy * ((h - H) / 2);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(img, x, y, w, h);
+    ctx.restore();
+  }
+
   /**
    * Draw the frame at time t. The canvas may be any size with a 9:16 ratio;
    * all drawing happens in a 1080×1920 logical space.
@@ -169,6 +205,23 @@ export class Renderer {
     const inTransition = i > 0 && lt < TRANSITION;
     const p = inTransition ? lt / TRANSITION : 1;
 
+    const slots = this.project.imageSlots;
+    const si = slots ? slots.findIndex((x) => t >= x.start && t < x.end) : -1;
+    if (slots && si >= 0 && slots[si].img) {
+      this.drawPainting(ctx, si, t, 1);
+      const XF = 0.8;
+      const into = t - slots[si].start;
+      if (si > 0 && into < XF) {
+        const a = 1 - easeInOut(into / XF);
+        if (slots[si - 1].img) this.drawPainting(ctx, si - 1, t, a);
+        else {
+          ctx.save();
+          ctx.globalAlpha = a;
+          this.drawScene(ctx, scene, t);
+          ctx.restore();
+        }
+      }
+    } else {
     const extraZoom = inTransition && scene.transition === "zoom" ? 1 + 0.22 * (1 - easeOut(p)) : 1;
     this.drawScene(ctx, scene, t, extraZoom);
 
@@ -190,6 +243,7 @@ export class Renderer {
       const a = scene.transition === "flash" ? (1 - p) ** 2 * 0.85 : (1 - p) ** 2 * 0.3;
       ctx.fillStyle = `rgba(255,248,230,${a})`;
       ctx.fillRect(0, 0, W, H);
+    }
     }
 
     // fade in from black

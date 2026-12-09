@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { formatBytes, formatTime } from "@/lib/audio";
 import { cleanUsername } from "@/lib/branding";
 import { autopilotNext } from "@/lib/calendar";
+import { addResult } from "@/lib/results";
 import { charCount, generatePosts, POST_LIMITS } from "@/lib/captions";
 import { fallbackCaptions } from "@/lib/director";
 import { ENV_FPS } from "@/lib/engine/render";
@@ -34,6 +35,7 @@ export default function StepRender() {
   const [busy, setBusy] = useState<null | { label: string; pct: number; eta: number }>(null);
   const [error, setError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const savedRef = useRef<Partial<Record<PlatformId, { mediaId: string; length: number; stored: boolean }>>>({});
 
   const cuts = useMemo(() => {
     if (!audio) return null;
@@ -73,7 +75,17 @@ export default function StepRender() {
       useStudio.getState().patchAutopilot({ label: "Captions likhe ja rahe hain…" });
       const posts = await ensurePosts();
       if (useStudio.getState().autopilot?.code !== code) return;
-      autopilotNext({ at: Date.now(), ok: true, captions: posts });
+      const saved = savedRef.current;
+      const ids = (Object.keys(saved) as PlatformId[]).filter((k) => saved[k]);
+      addResult({
+        code,
+        at: Date.now(),
+        audioId: useStudio.getState().audio?.mediaId,
+        videos: ids.map((k) => ({ id: k, mediaId: saved[k]!.mediaId, length: saved[k]!.length })),
+        captions: posts,
+        downloaded: Object.fromEntries(ids.filter((k) => !saved[k]!.stored).map((k) => [k, true])),
+      });
+      autopilotNext({ at: Date.now(), ok: true });
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autopilot, audio, scenes, cuts, busy]);
@@ -111,6 +123,7 @@ export default function StepRender() {
     const s = { ...settings, username };
     setError(null);
     setOutputs([]);
+    savedRef.current = {};
     setRendering(true);
     const ac = new AbortController();
     abortRef.current = ac;
@@ -136,6 +149,7 @@ export default function StepRender() {
             hook: meta.hook,
             settings: s,
             logo,
+            imageSlots: useStudio.getState().slots,
           });
           const label = `${k + 1}/${list.length} · ${p.label} (${formatTime(project.duration)}${trimmed ? ", smart trim" : ""})`;
           setBusy({ label: `${label} — audio mix…`, pct: (k / list.length) * 100, eta: 0 });
@@ -161,7 +175,8 @@ export default function StepRender() {
           cache.set(key, entry);
         }
         const name = `${FILE_TAG[p.id]}-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}`;
-        await saveMedia(entry.video, `${name}.mp4`, "video", entry.length).catch(() => null);
+        const sv = await saveMedia(entry.video, `${name}.mp4`, "video", entry.length).catch(() => null);
+        if (sv) savedRef.current[p.id] = { mediaId: sv.item.id, length: entry.length, stored: sv.stored };
         done.push({
           id: p.id,
           video: entry.video,

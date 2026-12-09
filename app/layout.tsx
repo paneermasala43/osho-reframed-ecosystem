@@ -15,8 +15,12 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${inter.variable} ${deva.variable} ${doto.variable} h-full antialiased`}>
-      <body className="min-h-full flex flex-col bg-black text-foreground">{children}</body>
+    <html lang="en" suppressHydrationWarning className={`${inter.variable} ${deva.variable} ${doto.variable} h-full antialiased`}>
+      <head>
+        {/* apply the saved light/dark theme before paint */}
+        <script dangerouslySetInnerHTML={{ __html: `try{if(localStorage.getItem("ore.theme")==="light")document.documentElement.classList.add("light")}catch(e){}` }} />
+      </head>
+      <body className="min-h-full flex flex-col bg-background text-foreground">{children}</body>
     </html>
   );
 }

@@ -12,6 +12,7 @@ import { useStudio } from "@/lib/store";
 export default function AutopilotBar() {
   const autopilot = useStudio((s) => s.autopilot);
   const setStep = useStudio((s) => s.setStep);
+  const view = useStudio((s) => s.view);
   const ran = useRef("");
   const [lastError, setLastError] = useState("");
 
@@ -38,9 +39,9 @@ export default function AutopilotBar() {
     })();
   }, [autopilot, setStep]);
 
-  if (!autopilot && !lastError) return null;
+  if ((!autopilot && !lastError) || view === "home") return null;
 
-  const stageName = autopilot ? { fetch: "1/3 MP3", scenes: "2/3 Scenes + AI", render: "3/3 Render" }[autopilot.stage] : "";
+  const stageName = autopilot ? { fetch: "1/4 MP3", scenes: "2/4 Scenes + AI", images: "3/4 AI paintings", render: "4/4 Render" }[autopilot.stage] : "";
   return (
     <div className="fixed inset-x-0 bottom-9 z-40 mx-auto w-[min(720px,calc(100%-24px))] rounded-xl border border-accent/50 bg-[#15110b]/95 p-3 text-xs shadow-2xl backdrop-blur">
       {autopilot ? (

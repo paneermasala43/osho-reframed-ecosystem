@@ -4,6 +4,7 @@ import { create } from "zustand";
 import { computeEnvelope, computePeaks, decodeToAudioBuffer } from "./audio";
 import { ENV_FPS } from "./engine/render";
 import { listMedia, MediaItem } from "./mediaStore";
+import type { ImageSlot } from "./aiImages";
 import type { AiPlan, Scene, Segment } from "./types";
 
 export interface LoadedAudio {
@@ -60,12 +61,16 @@ export interface RenderOutput {
 /** One-click pipeline: reel → MP3 → transcribe → AI scenes → render 3 videos. */
 export interface Autopilot {
   code: string; // reel shortcode being made
-  stage: "fetch" | "scenes" | "render";
+  stage: "fetch" | "scenes" | "images" | "render";
   label: string;
   queue: string[]; // codes waiting after this one
 }
 
 interface StudioState {
+  view: "home" | "advanced";
+  setView: (v: "home" | "advanced") => void;
+  slots: ImageSlot[];
+  setSlots: (s: ImageSlot[]) => void;
   autopilot: Autopilot | null;
   setAutopilot: (a: Autopilot | null) => void;
   patchAutopilot: (p: Partial<Autopilot>) => void;
@@ -95,6 +100,10 @@ interface StudioState {
 }
 
 export const useStudio = create<StudioState>((set, get) => ({
+  view: "home",
+  setView: (view) => set({ view }),
+  slots: [],
+  setSlots: (slots) => set({ slots }),
   autopilot: null,
   setAutopilot: (autopilot) => set({ autopilot }),
   patchAutopilot: (p) => {
@@ -152,6 +161,7 @@ export const useStudio = create<StudioState>((set, get) => ({
       segments: [],
       scenes: [],
       ai: {},
+      slots: [],
       projectId: null,
     });
     get().setOutputs([]);

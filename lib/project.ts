@@ -14,6 +14,7 @@ export function buildProject(args: {
   hook: string;
   settings: Settings;
   logo: HTMLImageElement | null;
+  imageSlots?: RenderProject["imageSlots"];
 }): RenderProject {
   const duration = args.contentEnd + (args.endCard ? END_CARD_SECONDS : 0.8);
   return {
@@ -28,6 +29,7 @@ export function buildProject(args: {
     progressBar: args.settings.progressBar,
     endCard: args.endCard,
     fontFamily: CAPTION_FONT,
+    imageSlots: args.imageSlots?.some((s) => s.img) ? args.imageSlots : undefined,
     branding: {
       username: args.settings.username,
       logo: args.logo,

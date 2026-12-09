@@ -5,7 +5,7 @@ import { AiPlan, CAMERAS, Camera, Gesture, GESTURES, Scene, SCENE_INFO, SCENE_KI
  * The app builds a prompt; the user pastes it into any free chatbot
  * (ChatGPT / Gemini / Claude) and pastes the JSON answer back here.
  */
-export function buildDirectorPrompt(scenes: Scene[], segments: Segment[], username: string): string {
+export function buildDirectorPrompt(scenes: Scene[], segments: Segment[], username: string, imageCount = 0): string {
   const kinds = SCENE_KINDS.map((k) => `- ${k}: ${SCENE_INFO[k].meaning}`).join("\n");
   const shots = scenes
     .map((s, i) => `${i + 1}. [${s.start.toFixed(1)}s – ${s.end.toFixed(1)}s] ${s.text || "(no speech)"}`)
@@ -30,13 +30,15 @@ Also write:
 - "hook": a 3–8 word scroll-stopping line shown in the first 2 seconds, same language as the talk.
 - captions for Instagram, a YouTube Shorts title (under 70 chars) + short description, and a Facebook caption, each in the same language/style as the talk (Hinglish is fine) with a call-to-follow @${username || "osho.reframed"}.
 - 12–15 relevant hashtags (no # spam unrelated to the topic).
-
+${imageCount ? `- "images": exactly ${imageCount} painting descriptions IN ENGLISH, one for each equal part of the talk in order (part 1 = first ${Math.round(100 / imageCount)}% of the talk, …). Each is a concrete visual scene (who, where, action, mood, light) that shows the MEANING of that part, e.g. "an old Indian sage under a banyan tree at dusk, disciples listening, oil lamps glowing". 15–30 words each, no text in the image.
+` : ""}
 Reply with ONLY valid JSON, no explanation, exactly in this shape:
 {
   "hook": "...",
   "scenes": [ { "shot": 1, "kind": "wide", "gesture": "explain", "camera": "pushIn" } ],
   "captions": { "instagram": "...", "youtube_title": "...", "youtube_description": "...", "facebook": "..." },
-  "hashtags": ["#osho", "..."]
+  "hashtags": ["#osho", "..."]${imageCount ? `,
+  "images": ["...", "..."]` : ""}
 }
 The "scenes" array must have exactly ${scenes.length} items, one per shot, in order.`;
 }
@@ -70,6 +72,9 @@ export function applyDirectorJson(text: string, scenes: Scene[]): ParsedDirector
       .filter((h): h is string => typeof h === "string")
       .map((h) => (h.startsWith("#") ? h : `#${h}`).replace(/\s+/g, ""))
       .slice(0, 20);
+
+  if (Array.isArray(raw.images))
+    plan.images = raw.images.filter((h): h is string => typeof h === "string" && h.trim().length > 3).map((h) => h.trim().slice(0, 300));
 
   let applied = 0;
   const next = scenes.map((s) => ({ ...s }));

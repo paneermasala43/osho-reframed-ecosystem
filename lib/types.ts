@@ -105,6 +105,8 @@ export interface RenderProject {
   endCard: boolean;
   fontFamily: string;
   branding: Branding;
+  /** AI painting per time slot (Ken Burns); null image = drawn scene */
+  imageSlots?: { start: number; end: number; img: ImageBitmap | null }[];
 }
 
 export type PlatformId = "instagram" | "youtube" | "facebook";
@@ -128,4 +130,6 @@ export interface AiPlan {
   hashtags?: string[];
   /** platform-ready caption + hashtags, written from the transcript (lib/captions.ts) */
   posts?: { instagram: string; youtube: string; facebook: string };
+  /** English painting prompts, one per image slot, in story order */
+  images?: string[];
 }

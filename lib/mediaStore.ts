@@ -69,6 +69,14 @@ export async function listMedia(): Promise<MediaItem[]> {
   }
 }
 
+export async function getMedia(id: string): Promise<MediaItem | null> {
+  try {
+    return (await tx<MediaItem | undefined>("readonly", (s) => s.get(id) as IDBRequest<MediaItem | undefined>)) ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export async function deleteMedia(id: string): Promise<void> {
   await tx("readwrite", (s) => s.delete(id));
 }

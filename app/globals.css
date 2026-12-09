@@ -39,6 +39,36 @@ input[type="range"] {
   accent-color: var(--accent);
 }
 
+/* ---------- light mode ---------- */
+html.light {
+  --background: #f7f3ec;
+  --foreground: #1d1a16;
+  --accent: #e0a92e;
+  --accent-2: #d06a2c;
+  --panel: #ffffff;
+  --line: #e4dbcd;
+  --muted: #6f675d;
+}
+html.light select,
+html.light input,
+html.light textarea {
+  color-scheme: light;
+}
+html.light .bg-black { background-color: #f3eee6; }
+html.light .bg-black\/90 { background-color: rgb(247 243 236 / 0.9); }
+html.light .bg-black\/70,
+html.light .bg-black\/40 { background-color: rgb(255 255 255 / 0.75); }
+html.light .bg-neutral-900,
+html.light .bg-neutral-800 { background-color: #ebe4d8; }
+html.light .bg-\[\#15110b\],
+html.light .bg-\[\#15110b\]\/95 { background-color: #fff8ea; }
+html.light .text-neutral-300,
+html.light .text-neutral-400 { color: #4b453d; }
+html.light .border-neutral-800 { border-color: var(--line); }
+html.light .text-accent { color: #a8740a; }
+html.light .border-accent { border-color: #d89c1c; }
+html.light ::-webkit-scrollbar-thumb { background: #d6cbb9; }
+
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
