@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { loadDone, onCalendarChange, startAutopilot, unmarkDone } from "@/lib/calendar";
+import { loadDone, onCalendarChange, saveCal, startAutopilot, unmarkDone } from "@/lib/calendar";
 import { downloadBlob, getMedia } from "@/lib/mediaStore";
 import { codeFromLink, discardResult, loadResults, markDownloaded, onResultsChange, ReelResult, todaysReels, Today } from "@/lib/results";
 import { useStudio } from "@/lib/store";
@@ -48,6 +48,24 @@ export default function Home() {
   const busy = !!autopilot;
   const todayLeft = today ? today.codes.filter((c) => !done[c]) : [];
 
+  function openSetup() {
+    useStudio.getState().setStep(1);
+    setView("advanced");
+    window.scrollTo(0, 0);
+  }
+
+  /** The page stays linked (saved in this browser) until the user unlinks it here. */
+  function unlinkPage() {
+    if (!today) return;
+    const left = today.total - today.made;
+    if (!window.confirm(`@${today.username} ko unlink karein?${left > 0 ? ` Abhi ${left} reels baaki hain.` : ""}\n\nJo reels ban chuke hain wo yaad rahenge (kabhi repeat nahi honge).`)) return;
+    saveCal(null);
+    try {
+      localStorage.removeItem("ore.daily");
+    } catch {}
+    openSetup();
+  }
+
   function makeFromLink(force = false) {
     setMsg("");
     const code = codeFromLink(link.trim());
@@ -70,16 +88,23 @@ export default function Home() {
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-widest text-muted">Aaj ke videos</p>
             {today ? (
-              <p className="mt-1 text-sm">
-                <b>@{today.username}</b> <span className="text-muted">· {today.made}/{today.total} ban chuke</span>
-              </p>
+              <>
+                <p className="mt-1 text-sm">
+                  <b>@{today.username}</b> <span className="text-muted">· {today.made}/{today.total} ban chuke</span>
+                </p>
+                <button disabled={busy} onClick={unlinkPage} className="mt-1 text-[11px] font-semibold text-red-500 hover:underline disabled:opacity-40">
+                  Unlink page · naya page add karo
+                </button>
+              </>
             ) : (
               <p className="mt-1 text-sm text-muted">Abhi koi Instagram page juda nahi hai.</p>
             )}
           </div>
-          <button onClick={() => setView("advanced")} className="shrink-0 text-xs font-semibold text-accent">
-            {today ? "Page badlo" : "Page jodo →"}
-          </button>
+          {!today && (
+            <button onClick={openSetup} className="shrink-0 text-xs font-semibold text-accent">
+              Page jodo →
+            </button>
+          )}
         </div>
 
         {today && (

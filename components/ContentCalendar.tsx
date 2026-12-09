@@ -69,7 +69,11 @@ export default function ContentCalendar() {
       const name = decodeURIComponent(m[1]).toLowerCase();
       const codes = [...new Set(m[2].split(",").filter((x) => x.length >= 5))];
       history.replaceState(null, "", location.pathname + location.search);
-      if (codes.length) {
+      if (codes.length && c && c.username !== name) {
+        setError(`Ek page pehle se juda hai: @${c.username}. @${name} jodne ke liye pehle Home par "Unlink page" dabao, phir bookmark dobara dabao.`);
+        useStudio.getState().setStep(1);
+        useStudio.getState().setView("advanced");
+      } else if (codes.length) {
         const prev = c?.username === name ? c : null;
         const now = Math.floor(Date.now() / 1000);
         const old = new Map(prev?.reels.map((r) => [r.code, r]));
@@ -107,6 +111,11 @@ export default function ContentCalendar() {
   async function load() {
     const name = username.replace(/^@/, "").trim().toLowerCase();
     if (!name) return;
+    const linked = loadCal();
+    if (linked && linked.username !== name) {
+      setError(`Ek page pehle se juda hai: @${linked.username}. Naya page jodne ke liye pehle Home par "Unlink page" dabao.`);
+      return;
+    }
     setError("");
     const all: CalReel[] = [];
     let userId: string | null = null;
@@ -162,6 +171,11 @@ export default function ContentCalendar() {
       if (!codes.includes(m[1])) codes.push(m[1]);
     if (!codes.length) {
       setError("Koi Instagram reel link nahi mila. Ek line mein ek link daalo.");
+      return;
+    }
+    const linked = loadCal();
+    if (linked && linked.username !== "links") {
+      setError(`Ek page pehle se juda hai: @${linked.username}. Naya page jodne ke liye pehle Home par "Unlink page" dabao.`);
       return;
     }
     setError("");
