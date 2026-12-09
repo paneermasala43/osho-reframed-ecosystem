@@ -579,8 +579,88 @@ function disciplesScene(ctx: Ctx, f: FrameInfo, cam: Cam) {
     fireflies(ctx, f.t, 12, -50, 900, W + 100, 700, 3);
   });
   layer(ctx, cam, 1.35, () => {
-    drawGuru(ctx, -120, 2350, 2.5, guruState(f, "mudra", { silhouette: true }));
+    masterBack(ctx, 60, 1920, 1.25, f.t);
   });
+}
+
+/** Over-the-shoulder back view of the master (wine robe, bald head, white side hair). */
+function masterBack(ctx: Ctx, x: number, y: number, s: number, t: number) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(s, s);
+  const breathe = Math.sin(t * 1.6) * 3;
+  // robe / shoulders
+  const rg = ctx.createLinearGradient(-260, -380, 260, 0);
+  rg.addColorStop(0, "#a3404d");
+  rg.addColorStop(0.55, "#7a2633");
+  rg.addColorStop(1, "#4a141e");
+  ctx.fillStyle = rg;
+  ctx.beginPath();
+  ctx.moveTo(-300, 40);
+  ctx.bezierCurveTo(-300, -200, -230, -330 + breathe, -90, -360 + breathe);
+  ctx.lineTo(90, -360 + breathe);
+  ctx.bezierCurveTo(230, -330 + breathe, 300, -200, 300, 40);
+  ctx.closePath();
+  ctx.fill();
+  // folds
+  ctx.strokeStyle = "rgba(0,0,0,0.22)";
+  ctx.lineWidth = 6;
+  for (const fx of [-150, -40, 70, 170]) {
+    ctx.beginPath();
+    ctx.moveTo(fx, -300 + breathe);
+    ctx.quadraticCurveTo(fx + 20, -140, fx - 10, 40);
+    ctx.stroke();
+  }
+  // warm rim light from the diyas
+  ctx.strokeStyle = "rgba(255,190,120,0.45)";
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(90, -360 + breathe);
+  ctx.bezierCurveTo(230, -330 + breathe, 300, -200, 300, 40);
+  ctx.stroke();
+  // neck
+  ctx.fillStyle = "#8f5a3b";
+  ctx.fillRect(-42, -420 + breathe, 84, 80);
+  // white hair falling at the back / sides
+  ctx.fillStyle = "#e9e6e0";
+  ctx.beginPath();
+  ctx.ellipse(0, -400 + breathe, 108, 60, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // bald head (back view)
+  const hg = ctx.createRadialGradient(40, -560 + breathe, 10, 0, -500 + breathe, 120);
+  hg.addColorStop(0, "#f0c8a2");
+  hg.addColorStop(0.5, "#c8916b");
+  hg.addColorStop(1, "#7a4a30");
+  ctx.fillStyle = hg;
+  ctx.beginPath();
+  ctx.ellipse(0, -500 + breathe, 100, 118, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // ears
+  ctx.fillStyle = "#a86f4c";
+  for (const sx of [-1, 1]) {
+    ctx.beginPath();
+    ctx.ellipse(sx * 98, -490 + breathe, 16, 30, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // white side hair strands over the ears
+  ctx.strokeStyle = "rgba(245,243,238,0.95)";
+  ctx.lineWidth = 4;
+  ctx.lineCap = "round";
+  for (let i = 0; i < 14; i++) {
+    const sx = i < 7 ? -1 : 1;
+    const k = (i % 7) / 6;
+    ctx.beginPath();
+    ctx.moveTo(sx * (70 + k * 20), -470 + k * 10 + breathe);
+    ctx.quadraticCurveTo(sx * (100 + k * 10), -430 + breathe, sx * (80 + k * 14), -385 + breathe);
+    ctx.stroke();
+  }
+  // warm rim on the head
+  ctx.strokeStyle = "rgba(255,200,140,0.5)";
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.ellipse(0, -500 + breathe, 100, 118, 0, -1.2, 0.6);
+  ctx.stroke();
+  ctx.restore();
 }
 
 function cosmos(ctx: Ctx, f: FrameInfo, cam: Cam) {
