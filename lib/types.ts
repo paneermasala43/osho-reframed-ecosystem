@@ -126,4 +126,6 @@ export interface AiPlan {
     facebook?: string;
   };
   hashtags?: string[];
+  /** platform-ready caption + hashtags, written from the transcript (lib/captions.ts) */
+  posts?: { instagram: string; youtube: string; facebook: string };
 }
