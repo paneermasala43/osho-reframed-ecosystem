@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { useStudio } from "@/lib/store";
+import AutopilotBar from "./AutopilotBar";
 import Footer from "./Footer";
 import MediaTray from "./MediaTray";
 import StepRender from "./StepRender";
@@ -80,6 +81,7 @@ export default function Studio() {
         </main>
         <MediaTray />
       </div>
+      <AutopilotBar />
       <Footer />
     </div>
   );

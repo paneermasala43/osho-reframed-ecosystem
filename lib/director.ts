@@ -111,3 +111,33 @@ export function fallbackCaptions(segments: Segment[], username: string) {
     hashtags: tags,
   } satisfies AiPlan;
 }
+
+/** Ask an AI for the director JSON: our server (Gemini) first, then free Pollinations from the browser. */
+export async function askDirector(prompt: string): Promise<{ text: string; provider: string }> {
+  try {
+    const r = await fetch("/api/director", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok && j.text) return { text: j.text, provider: j.provider };
+  } catch {}
+  const r = await fetch("https://text.pollinations.ai/openai", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: "openai",
+      private: true,
+      messages: [
+        { role: "system", content: "You are a precise scene director. Reply with ONLY valid JSON, no markdown." },
+        { role: "user", content: prompt },
+      ],
+    }),
+  });
+  if (!r.ok) throw new Error(`Free AI busy hai (${r.status}). 1 minute baad try karo.`);
+  const ct = r.headers.get("content-type") || "";
+  const text = ct.includes("json") ? ((await r.json())?.choices?.[0]?.message?.content ?? "") : await r.text();
+  if (!text) throw new Error("AI ne khali jawab diya.");
+  return { text, provider: "Pollinations (open-source)" };
+}

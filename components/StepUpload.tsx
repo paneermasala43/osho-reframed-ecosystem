@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { decodeToAudioBuffer, encodeMp3, formatTime } from "@/lib/audio";
-import { saveMedia } from "@/lib/mediaStore";
+import { formatTime } from "@/lib/audio";
+import { ingestAudio } from "@/lib/linkAudio";
 import { useStudio } from "@/lib/store";
+import ContentCalendar from "./ContentCalendar";
 import LinkToMp3 from "./LinkToMp3";
 import ProjectsPanel from "./ProjectsPanel";
 import WatermarkCard from "./WatermarkCard";
@@ -15,18 +16,9 @@ type Status =
   | { kind: "error"; msg: string }
   | { kind: "ok"; msg: string };
 
-function baseName(name: string) {
-  return (
-    name
-      .replace(/\.[^.]+$/, "")
-      .replace(/[^\p{L}\p{N}\-_ ]+/gu, "")
-      .trim()
-      .slice(0, 50) || "audio"
-  ).replace(/\s+/g, "-");
-}
 
 export default function StepUpload() {
-  const { audio, loadAudio, refreshMedia, setStep } = useStudio();
+  const { audio, setStep } = useStudio();
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   const fileRef = useRef<HTMLInputElement>(null);
   const [drag, setDrag] = useState(false);
@@ -48,28 +40,8 @@ export default function StepUpload() {
   /** Any audio/video blob → (MP3) → Media Tray → loaded for Step 2. */
   async function processBlob(src: Blob, srcName: string, isMp3: boolean) {
     try {
-      const f = src;
-      setStatus({ kind: "busy", label: "Audio decode ho raha hai…", pct: 10 });
-      const buf = await decodeToAudioBuffer(f);
-      let blob: Blob = f;
-      let name = srcName;
-      // keep MP3s as they are; convert anything else to a 256 kbps MP3 for the tray
-      if (!isMp3) {
-        blob = await encodeMp3(buf, 256, (p) =>
-          setStatus({ kind: "busy", label: "MP3 (256 kbps) ban raha hai…", pct: 15 + p * 70 })
-        );
-        name = `${baseName(srcName)}.mp3`;
-      }
-      setStatus({ kind: "busy", label: "Media Tray mein save ho raha hai…", pct: 90 });
-      const { item, stored } = await saveMedia(blob, name, "audio", buf.duration);
-      await refreshMedia();
-      await loadAudio(item);
-      setStatus({
-        kind: "ok",
-        msg: stored
-          ? `Audio ready (${formatTime(buf.duration)}) — Media Tray mein save ho gaya.`
-          : `Browser storage full thi, file download kar di gayi. Audio phir bhi load hai (${formatTime(buf.duration)}).`,
-      });
+      const r = await ingestAudio(src, srcName, isMp3, (label, pct) => setStatus({ kind: "busy", label, pct }));
+      setStatus({ kind: "ok", msg: r.message });
     } catch (e) {
       setStatus({ kind: "idle" });
       throw e;
@@ -82,6 +54,7 @@ export default function StepUpload() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-5">
+      <ContentCalendar />
       <LinkToMp3 busyOutside={busy} onAudio={(blob, name) => processBlob(blob, name, false)} />
       <Card title="Ya file upload karo (agar link na chale)">
         <div

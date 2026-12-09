@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { encodeSpeechMp3, formatTime, toWhisperInput } from "@/lib/audio";
+import { autopilotNext } from "@/lib/calendar";
+import { applyDirectorJson, askDirector, buildDirectorPrompt } from "@/lib/director";
 import { buildProject } from "@/lib/project";
 import { planScenes } from "@/lib/planner";
 import { ENV_FPS } from "@/lib/engine/render";
@@ -9,7 +11,7 @@ import { newId } from "@/lib/mediaStore";
 import { saveProject } from "@/lib/projects";
 import { useStudio } from "@/lib/store";
 import { Capabilities, probeCapabilities, resetWorker, transcribe, transcribeCloud, WhisperModel } from "@/lib/transcribe";
-import { CAMERAS, GESTURES, SCENE_INFO, SCENE_KINDS, Scene, TRANSITIONS } from "@/lib/types";
+import { CAMERAS, GESTURES, SCENE_INFO, SCENE_KINDS, Scene, Segment, TRANSITIONS } from "@/lib/types";
 import AiDirector from "./AiDirector";
 import { useLogo } from "./hooks";
 import Preview from "./Preview";
@@ -56,12 +58,56 @@ export default function StepScenes() {
     [audio, scenes, segments, ai.hook, settings, logo]
   );
 
+  const autopilot = useStudio((s) => s.autopilot);
+  const autoRan = useRef("");
+
+  // One-click pipeline: transcribe → scenes → AI director → Step 3
+  useEffect(() => {
+    if (!autopilot || autopilot.stage !== "scenes" || !audio || !caps) return;
+    const key = `${autopilot.code}:scenes`;
+    if (autoRan.current === key) return;
+    autoRan.current = key;
+    const { patchAutopilot, setAutopilot } = useStudio.getState();
+    const alive = () => useStudio.getState().autopilot?.code === autopilot.code;
+    (async () => {
+      const best: WhisperModel = caps.cloud ? "cloud" : caps.gpu && caps.f16 ? "onnx-community/whisper-large-v3-turbo" : "Xenova/whisper-small";
+      setModel(best);
+      patchAutopilot({ label: "Transcription ho raha hai…" });
+      const segs = (await run(best)) ?? [];
+      if (!alive()) return;
+      let sc = planScenes(audio.duration, segs, audio.envelope, ENV_FPS);
+      setScenes(sc);
+      let plan = {};
+      try {
+        patchAutopilot({ label: "AI Director scenes, hook aur captions chun raha hai…" });
+        const { text } = await askDirector(buildDirectorPrompt(sc, segs, useStudio.getState().settings.username));
+        const r = applyDirectorJson(text, sc);
+        sc = r.scenes;
+        plan = r.plan;
+      } catch {
+        // AI is optional — the auto-planned scenes are used
+      }
+      if (!alive()) return;
+      setScenes(sc);
+      setAi(plan);
+      useStudio.getState().patchAutopilot({ stage: "render", label: "Render shuru…" });
+      setStep(3);
+    })().catch((e) => {
+      if (alive()) {
+        autopilotNext({ at: Date.now(), ok: false, error: e instanceof Error ? e.message : String(e) });
+        if (!useStudio.getState().autopilot) setAutopilot(null);
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autopilot, audio, caps]);
+
   if (!audio) return <Notice>Pehle Step 1 mein audio load karo.</Notice>;
 
   const regenerate = (segs = segments) => setScenes(planScenes(audio.duration, segs, audio.envelope, ENV_FPS));
 
-  async function run() {
-    if (!audio) return;
+  async function run(useModel: WhisperModel = model): Promise<Segment[] | null> {
+    if (!audio) return null;
+    const model = useModel;
     setError(null);
     setBusy({ label: "Audio taiyaar ho raha hai…", pct: 2 });
     const t0 = performance.now();
@@ -87,9 +133,11 @@ export default function StepScenes() {
       setTook(`${segs.length} lines · ${Math.round((performance.now() - t0) / 1000)} sec mein`);
       setSegments(segs);
       regenerate(segs);
+      return segs;
     } catch (e) {
       resetWorker();
       setError((e instanceof Error ? e.message : String(e)) + " — Internet check karo ya 'Bina transcription ke scenes banao' use karo.");
+      return null;
     } finally {
       setBusy(null);
     }
@@ -139,7 +187,7 @@ export default function StepScenes() {
             </label>
           </div>
           <div className="mt-4 flex flex-wrap gap-2">
-            <Button disabled={!!busy} onClick={run}>
+            <Button disabled={!!busy} onClick={() => void run()}>
               {segments.length ? "Dobara transcribe karo" : "Transcribe + scenes banao"}
             </Button>
             <Button

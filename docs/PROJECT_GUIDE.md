@@ -248,3 +248,14 @@ npm run build      # must pass before pushing
   - Per-scene text overrides.
   - A 720p fast-preview render.
   - Font choice for subtitles.
+
+## 8c. Content Calendar + one-click Auto video
+
+`components/ContentCalendar.tsx` (top of Step 1):
+1. Enter an Instagram username. The browser calls `/api/profile` page by page (one Instagram request per call, ~33 posts, 0.7 s apart, max 40 pages). The route uses `listProfileReels` in `lib/server/extract.ts` (`users/web_profile_info` → `feed/user/{id}`), which needs `IG_SESSIONID`. Only video posts are kept.
+2. Reels are spread over days from a start date, N per day, oldest or newest first (`lib/calendar.ts`, localStorage `ore.calendar`; finished items in `ore.calendar.done` with their IG/YT/FB captions).
+3. "▶ Video banao" or "Is din ke sab banao" calls `startAutopilot(codes)`. The store's `autopilot` field drives the pipeline:
+   - `fetch`: `AutopilotBar` runs `fetchReelAudio` + `ingestAudio` (`lib/linkAudio.ts`).
+   - `scenes`: `StepScenes` picks the best model (cloud > GPU turbo > small), transcribes, plans the scenes, then asks the AI director (`askDirector`). If the AI fails, the planned scenes are kept.
+   - `render`: `StepRender.renderAll()` renders the selected platforms into the Media Tray, then `autopilotNext()` records the result and starts the next queued reel.
+   - Stop: the bar's Stop button clears `autopilot`. The tab must stay open.

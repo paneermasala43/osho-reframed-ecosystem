@@ -87,32 +87,91 @@ function envCookie(name: string): string {
   return v;
 }
 
-async function viaSession(code: string): Promise<Resolved | null> {
+/** Headers for logged-in Instagram web API calls, or null when no session is configured. */
+function sessionHeaders(referer: string): Record<string, string> | null {
   const sid = envCookie("IG_SESSIONID");
   if (!sid) return null;
   const ds = envCookie("IG_DS_USER_ID") || (decodeURIComponent(sid).match(/^(\d+):/)?.[1] ?? "");
   const csrf = envCookie("IG_CSRFTOKEN");
-  const cookie = [
-    `sessionid=${sid}`,
-    ds ? `ds_user_id=${ds}` : "",
-    csrf ? `csrftoken=${csrf}` : "",
-  ]
-    .filter(Boolean)
-    .join("; ");
+  const cookie = [`sessionid=${sid}`, ds ? `ds_user_id=${ds}` : "", csrf ? `csrftoken=${csrf}` : ""].filter(Boolean).join("; ");
   const headers: Record<string, string> = {
     "User-Agent": UA,
     Accept: "*/*",
     "Accept-Language": "en-US,en;q=0.9",
     "X-IG-App-ID": IG_APP_ID,
     "X-Requested-With": "XMLHttpRequest",
-    Referer: `https://www.instagram.com/reel/${code}/`,
+    Referer: referer,
     Cookie: cookie,
   };
   if (csrf) headers["X-CSRFToken"] = csrf;
-  const r = await timed(`https://www.instagram.com/api/v1/media/${shortcodeToId(code)}/info/`, { headers });
+  return headers;
+}
+
+async function igJson(url: string, referer: string) {
+  const headers = sessionHeaders(referer);
+  if (!headers) throw new Error("Netlify mein IG_SESSIONID set nahi hai.");
+  const r = await timed(url, { headers });
   if (r.status === 401 || r.status === 403) throw new Error("Instagram session expire ho gaya (IG_SESSIONID naya daalo).");
+  if (r.status === 429) throw new Error("Instagram ne thodi der ke liye rok diya (bahut requests). 10–15 min baad try karo.");
+  if (r.status === 404) throw new Error("Ye username nahi mila.");
   if (!r.ok) throw new Error(`Instagram ${r.status}`);
-  const j = await r.json().catch(() => null);
+  return r.json();
+}
+
+export interface ProfileReel {
+  code: string;
+  taken: number; // unix seconds
+  caption: string;
+  duration: number;
+  views: number;
+}
+
+/** One page of a user's video posts (reels). Pass `cursor` from the previous page. */
+export async function listProfileReels(
+  username: string,
+  userId: string | null,
+  cursor: string | null
+): Promise<{ userId: string; fullName: string; reels: ProfileReel[]; next: string | null }> {
+  const name = username.replace(/^@/, "").trim().toLowerCase();
+  if (!/^[a-z0-9._]{1,30}$/.test(name)) throw new Error("Username sahi nahi hai.");
+  const referer = `https://www.instagram.com/${name}/`;
+  let id = userId;
+  let fullName = "";
+  if (!id) {
+    const p = await igJson(`https://www.instagram.com/api/v1/users/web_profile_info/?username=${name}`, referer);
+    const u = p?.data?.user;
+    if (!u?.id) throw new Error("Ye username nahi mila.");
+    if (u.is_private && !u.followed_by_viewer) throw new Error("Ye account private hai.");
+    id = String(u.id);
+    fullName = u.full_name || "";
+  }
+  const q = new URLSearchParams({ count: "33" });
+  if (cursor) q.set("max_id", cursor);
+  const j = await igJson(`https://www.instagram.com/api/v1/feed/user/${id}/?${q}`, referer);
+  type FeedItem = {
+    code?: string;
+    taken_at?: number;
+    media_type?: number;
+    video_duration?: number;
+    play_count?: number;
+    view_count?: number;
+    caption?: { text?: string } | null;
+  };
+  const reels: ProfileReel[] = ((j?.items ?? []) as FeedItem[])
+    .filter((it) => it.media_type === 2 && it.code)
+    .map((it) => ({
+      code: it.code!,
+      taken: it.taken_at ?? 0,
+      caption: (it.caption?.text ?? "").slice(0, 160),
+      duration: Math.round(it.video_duration ?? 0),
+      views: it.play_count ?? it.view_count ?? 0,
+    }));
+  return { userId: id, fullName, reels, next: j?.more_available && j?.next_max_id ? String(j.next_max_id) : null };
+}
+
+async function viaSession(code: string): Promise<Resolved | null> {
+  if (!sessionHeaders("")) return null;
+  const j = await igJson(`https://www.instagram.com/api/v1/media/${shortcodeToId(code)}/info/`, `https://www.instagram.com/reel/${code}/`);
   const pick = pickFromItem(j?.items?.[0]);
   return pick ? { mediaUrl: pick.url, kind: pick.kind, engine: "instagram" } : null;
 }

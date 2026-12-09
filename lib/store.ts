@@ -57,7 +57,18 @@ export interface RenderOutput {
   length: number;
 }
 
+/** One-click pipeline: reel → MP3 → transcribe → AI scenes → render 3 videos. */
+export interface Autopilot {
+  code: string; // reel shortcode being made
+  stage: "fetch" | "scenes" | "render";
+  label: string;
+  queue: string[]; // codes waiting after this one
+}
+
 interface StudioState {
+  autopilot: Autopilot | null;
+  setAutopilot: (a: Autopilot | null) => void;
+  patchAutopilot: (p: Partial<Autopilot>) => void;
   rendering: boolean;
   setRendering: (v: boolean) => void;
   outputs: RenderOutput[];
@@ -84,6 +95,12 @@ interface StudioState {
 }
 
 export const useStudio = create<StudioState>((set, get) => ({
+  autopilot: null,
+  setAutopilot: (autopilot) => set({ autopilot }),
+  patchAutopilot: (p) => {
+    const a = get().autopilot;
+    if (a) set({ autopilot: { ...a, ...p } });
+  },
   rendering: false,
   setRendering: (rendering) => set({ rendering }),
   outputs: [],

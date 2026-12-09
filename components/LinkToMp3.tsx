@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { fetchReelAudio } from "@/lib/linkAudio";
 import { Button, Card, Notice, Progress } from "./ui";
 
 /**
@@ -62,30 +63,7 @@ export default function LinkToMp3({ onAudio, busyOutside }: { onAudio: (blob: Bl
       localStorage.setItem(KEY_LAST, current.id);
     } catch {}
     try {
-      setBusy({ label: "Reel dhoond rahe hain…", pct: 8 });
-      const r = await fetch("/api/extract", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url, engine: current.id }),
-      });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok || !j.mediaUrl) throw new Error(j.error || `Server error ${r.status}`);
-
-      setBusy({ label: j.kind === "audio" ? "Sirf audio aa raha hai…" : "Audio stream aa raha hai…", pct: 20 });
-      const media = await fetch(`/api/media?u=${encodeURIComponent(j.mediaUrl)}`);
-      if (!media.ok || !media.body) throw new Error(`Media nahi aaya (${media.status}). Dobara try karo.`);
-      const total = Number(media.headers.get("content-length")) || 0;
-      const reader = media.body.getReader();
-      const parts: BlobPart[] = [];
-      let got = 0;
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        parts.push(value);
-        got += value.length;
-        setBusy({ label: `Audio aa raha hai… ${(got / 1048576).toFixed(1)} MB`, pct: 20 + (total ? (got / total) * 40 : 20) });
-      }
-      const blob = new Blob(parts, { type: media.headers.get("content-type") || "application/octet-stream" });
+      const blob = await fetchReelAudio(url, current.id, (label, pct) => setBusy({ label, pct }));
       const code = url.match(/\/(?:reel|reels|p|tv)\/([A-Za-z0-9_-]+)/)?.[1] || "reel";
       setBusy(null);
       await onAudio(blob, `reel-${code}.mp3`);

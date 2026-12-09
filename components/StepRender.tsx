@@ -1,8 +1,9 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { formatBytes, formatTime } from "@/lib/audio";
 import { cleanUsername } from "@/lib/branding";
+import { autopilotNext } from "@/lib/calendar";
 import { fallbackCaptions } from "@/lib/director";
 import { ENV_FPS } from "@/lib/engine/render";
 import { exportMp4, renderCover } from "@/lib/exporter";
@@ -50,10 +51,36 @@ export default function StepRender() {
     };
   }, [ai, segments, settings.username]);
 
+  const autopilot = useStudio((s) => s.autopilot);
+  const autoRan = useRef("");
+  useEffect(() => {
+    if (!autopilot || autopilot.stage !== "render" || !audio || !scenes.length || !cuts || busy) return;
+    const key = `${autopilot.code}:render`;
+    if (autoRan.current === key) return;
+    autoRan.current = key;
+    const code = autopilot.code;
+    void (async () => {
+      useStudio.getState().patchAutopilot({ label: "3 videos render ho rahe hain…" });
+      const err = await renderAll();
+      if (useStudio.getState().autopilot?.code !== code) return; // stopped
+      autopilotNext(
+        err
+          ? { at: Date.now(), ok: false, error: err }
+          : {
+              at: Date.now(),
+              ok: true,
+              captions: { instagram: captionFor("instagram"), youtube: captionFor("youtube"), facebook: captionFor("facebook") },
+            }
+      );
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autopilot, audio, scenes, cuts, busy]);
+
   if (!audio || !scenes.length || !cuts) return <Notice>Pehle Step 2 mein scenes banao.</Notice>;
 
-  async function renderAll() {
-    if (!audio || !cuts) return;
+  /** Renders the selected platforms; returns an error message, or null on success. */
+  async function renderAll(): Promise<string | null> {
+    if (!audio || !cuts) return "no audio";
     const username = cleanUsername(userInput);
     const s = { ...settings, username };
     setError(null);
@@ -98,7 +125,10 @@ export default function StepRender() {
             width: 1080,
             fps: 30,
             signal: ac.signal,
-            onProgress: (pp, eta) => setBusy({ label, pct: ((k + pp) / list.length) * 100, eta }),
+            onProgress: (pp, eta) => {
+              setBusy({ label, pct: ((k + pp) / list.length) * 100, eta });
+              useStudio.getState().patchAutopilot({ label: `${label} · ${Math.round(((k + pp) / list.length) * 100)}%` });
+            },
           });
           const cover = await renderCover(project, meta.hook || meta.captions.youtube_title || "");
           entry = { video, cover, length: project.duration };
@@ -117,9 +147,11 @@ export default function StepRender() {
         setOutputs([...done]);
       }
       await refreshMedia();
+      return null;
     } catch (e) {
-      if (e instanceof DOMException && e.name === "AbortError") setError("Render cancel ho gaya.");
-      else setError(e instanceof Error ? e.message : String(e));
+      const msg = e instanceof DOMException && e.name === "AbortError" ? "Render cancel ho gaya." : e instanceof Error ? e.message : String(e);
+      setError(msg);
+      return msg;
     } finally {
       setBusy(null);
       setRendering(false);
@@ -127,12 +159,12 @@ export default function StepRender() {
     }
   }
 
-  const captionFor = (id: PlatformId) => {
+  function captionFor(id: PlatformId) {
     const tags = meta.hashtags.join(" ");
     if (id === "youtube") return `${meta.captions.youtube_title}\n\n${meta.captions.youtube_description}\n\n${tags}`;
     if (id === "facebook") return `${meta.captions.facebook}\n\n${tags}`;
     return `${meta.captions.instagram}\n\n${tags}`;
-  };
+  }
 
   return (
     <div className="mx-auto max-w-5xl space-y-5">
@@ -210,7 +242,7 @@ export default function StepRender() {
           Render ke dauran ye tab khula rakho. Laptop/PC par Chrome ya Edge best hai.
         </p>
         <div className="mt-4 flex gap-2">
-          <Button className="flex-1" disabled={!!busy || !PLATFORMS.some((p) => selected[p.id])} onClick={renderAll}>
+          <Button className="flex-1" disabled={!!busy || !PLATFORMS.some((p) => selected[p.id])} onClick={() => void renderAll()}>
             {busy ? "Render ho raha hai…" : "Render karo"}
           </Button>
           {busy && (

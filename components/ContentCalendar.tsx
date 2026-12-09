@@ -1,0 +1,300 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { formatTime } from "@/lib/audio";
+import {
+  buildDays,
+  CalReel,
+  CalState,
+  DoneInfo,
+  loadCal,
+  loadDone,
+  onCalendarChange,
+  reelUrl,
+  saveCal,
+  startAutopilot,
+  todayISO,
+  unmarkDone,
+} from "@/lib/calendar";
+import { useStudio } from "@/lib/store";
+import { Button, Card, Notice, Progress } from "./ui";
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const WEEK = ["Ravi", "Som", "Mangal", "Budh", "Guru", "Shukra", "Shani"];
+const MAX_PAGES = 40; // ~1300 posts
+
+function dayLabel(iso: string) {
+  const d = new Date(`${iso}T00:00:00`);
+  return { day: d.getDate(), month: MONTHS[d.getMonth()], week: WEEK[d.getDay()] };
+}
+
+export default function ContentCalendar() {
+  const autopilot = useStudio((s) => s.autopilot);
+  const rendering = useStudio((s) => s.rendering);
+  const [cal, setCal] = useState<CalState | null>(null);
+  const [done, setDone] = useState<Record<string, DoneInfo>>({});
+  const [username, setUsername] = useState("");
+  const [loading, setLoading] = useState<null | { label: string; pct: number }>(null);
+  const [error, setError] = useState("");
+  const [selected, setSelected] = useState<string>("");
+  const [today, setToday] = useState("");
+  const [copied, setCopied] = useState("");
+  const stripRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const sync = () => {
+      setCal(loadCal());
+      setDone(loadDone());
+    };
+    sync();
+    setToday(todayISO());
+    const c = loadCal();
+    if (c) setUsername(c.username);
+    return onCalendarChange(sync);
+  }, []);
+
+  const days = useMemo(() => (cal ? buildDays(cal) : []), [cal]);
+  const day = days.find((d) => d.date === selected) ?? days.find((d) => d.date >= today) ?? days[days.length - 1];
+
+  // keep the selected day visible in the strip
+  useEffect(() => {
+    stripRef.current?.querySelector<HTMLElement>(`[data-date="${day?.date}"]`)?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [day?.date, days.length]);
+
+  async function load() {
+    const name = username.replace(/^@/, "").trim().toLowerCase();
+    if (!name) return;
+    setError("");
+    const all: CalReel[] = [];
+    let userId: string | null = null;
+    let fullName = "";
+    let cursor: string | null = null;
+    try {
+      for (let page = 0; page < MAX_PAGES; page++) {
+        setLoading({ label: `@${name} ke reels aa rahe hain… ${all.length} mile`, pct: Math.min(95, 5 + page * 6) });
+        const q = new URLSearchParams({ username: name });
+        if (userId) q.set("userId", userId);
+        if (cursor) q.set("cursor", cursor);
+        const r = await fetch(`/api/profile?${q}`);
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) {
+          if (all.length) break; // keep what we already have
+          throw new Error(j.error || `Server error ${r.status}`);
+        }
+        userId = j.userId;
+        fullName ||= j.fullName || "";
+        for (const it of j.reels as CalReel[]) if (!all.some((x) => x.code === it.code)) all.push(it);
+        cursor = j.next;
+        if (!cursor) break;
+        await new Promise((res) => setTimeout(res, 700)); // gentle on Instagram
+      }
+      if (!all.length) throw new Error("Is account par koi video/reel nahi mila.");
+      const prev = cal?.username === name ? cal : null;
+      const next: CalState = {
+        username: name,
+        fullName,
+        reels: all,
+        perDay: prev?.perDay ?? 1,
+        start: prev?.start ?? todayISO(),
+        order: prev?.order ?? "old",
+        fetchedAt: Date.now(),
+      };
+      saveCal(next);
+      setSelected(prev ? selected : todayISO());
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setLoading(null);
+    }
+  }
+
+  function update(p: Partial<CalState>) {
+    if (cal) saveCal({ ...cal, ...p });
+  }
+
+  const busy = !!autopilot || rendering;
+  const doneCount = cal ? cal.reels.filter((r) => done[r.code]?.ok).length : 0;
+
+  return (
+    <Card
+      title="📅 Content Calendar · Instagram page se roz ke videos"
+      right={cal ? <span className="text-[11px] text-muted">{doneCount}/{cal.reels.length} bane</span> : null}
+    >
+      <div className="flex gap-2">
+        <div className="flex flex-1 items-center rounded-lg border border-line bg-black pl-3 focus-within:border-accent">
+          <span className="text-sm text-muted">@</span>
+          <input
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && !loading && load()}
+            placeholder="instagram username"
+            className="w-full bg-transparent px-1.5 py-3 text-sm outline-none"
+            disabled={!!loading}
+            autoCapitalize="none"
+          />
+        </div>
+        <Button disabled={!!loading || !username.trim()} onClick={load}>
+          {cal && cal.username === username.replace(/^@/, "").trim().toLowerCase() ? "Refresh" : "Load"}
+        </Button>
+      </div>
+      <div className="mt-2 space-y-2">
+        {loading && <Progress value={loading.pct} label={loading.label} />}
+        {error && <Notice kind="error">{error}</Notice>}
+      </div>
+
+      {cal && days.length > 0 && (
+        <>
+          <p className="mt-3 text-xs text-muted">
+            <b className="text-foreground">@{cal.username}</b>
+            {cal.fullName ? ` · ${cal.fullName}` : ""} · {cal.reels.length} reels · {days.length} din ka content
+          </p>
+
+          <div className="mt-3 grid grid-cols-3 gap-2 text-[11px] text-muted">
+            <label>
+              Shuru ki date
+              <input
+                type="date"
+                value={cal.start}
+                onChange={(e) => e.target.value && update({ start: e.target.value })}
+                className="mt-1 w-full rounded-md border border-line bg-black px-2 py-1.5 text-xs text-foreground"
+              />
+            </label>
+            <label>
+              Roz kitne videos
+              <select
+                value={cal.perDay}
+                onChange={(e) => update({ perDay: Number(e.target.value) })}
+                className="mt-1 w-full rounded-md border border-line bg-black px-2 py-1.5 text-xs text-foreground"
+              >
+                {[1, 2, 3, 4, 5, 6, 8, 10, 15, 20].map((n) => (
+                  <option key={n} value={n}>
+                    {n} / din
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Kram (order)
+              <select
+                value={cal.order}
+                onChange={(e) => update({ order: e.target.value as CalState["order"] })}
+                className="mt-1 w-full rounded-md border border-line bg-black px-2 py-1.5 text-xs text-foreground"
+              >
+                <option value="old">Purane pehle</option>
+                <option value="new">Naye pehle</option>
+              </select>
+            </label>
+          </div>
+
+          {/* date strip */}
+          <div ref={stripRef} className="-mx-1 mt-4 flex gap-2 overflow-x-auto px-1 pb-2">
+            {days.map((d) => {
+              const l = dayLabel(d.date);
+              const n = d.reels.filter((r) => done[r.code]?.ok).length;
+              const all = n === d.reels.length;
+              const active = d.date === day?.date;
+              return (
+                <button
+                  key={d.date}
+                  data-date={d.date}
+                  onClick={() => setSelected(d.date)}
+                  className={`flex w-16 shrink-0 flex-col items-center rounded-xl border px-1 py-2 transition ${
+                    active ? "border-accent bg-accent/15" : all ? "border-emerald-800 bg-emerald-950/30" : "border-line hover:border-neutral-500"
+                  }`}
+                >
+                  <span className="text-[10px] text-muted">{d.date === today ? "Aaj" : l.week}</span>
+                  <span className="text-lg font-bold leading-tight">{l.day}</span>
+                  <span className="text-[10px] text-muted">{l.month}</span>
+                  <span className={`mt-1 text-[10px] font-semibold ${all ? "text-emerald-400" : "text-muted"}`}>
+                    {all ? "✓" : `${n}/${d.reels.length}`}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {day && (
+            <div className="mt-2 rounded-xl border border-line bg-black/40 p-3">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <p className="text-sm font-semibold">
+                  {dayLabel(day.date).day} {dayLabel(day.date).month} ke videos
+                </p>
+                <Button
+                  className="px-3 py-1.5 text-xs"
+                  disabled={busy || day.reels.every((r) => done[r.code]?.ok)}
+                  onClick={() => startAutopilot(day.reels.filter((r) => !done[r.code]?.ok).map((r) => r.code))}
+                >
+                  ▶ Is din ke sab banao
+                </Button>
+              </div>
+              <ul className="space-y-2">
+                {day.reels.map((r) => {
+                  const st = done[r.code];
+                  const running = autopilot?.code === r.code;
+                  const queued = autopilot?.queue.includes(r.code);
+                  return (
+                    <li key={r.code} className="rounded-lg border border-line p-2.5">
+                      <div className="flex items-start gap-2">
+                        <div className="min-w-0 flex-1">
+                          <p className="line-clamp-2 text-xs">{r.caption || <span className="text-muted">(caption nahi)</span>}</p>
+                          <p className="mt-1 text-[10px] text-muted">
+                            {r.duration ? `${formatTime(r.duration)} · ` : ""}
+                            {r.views ? `${r.views.toLocaleString("en-IN")} views · ` : ""}
+                            <a href={reelUrl(r.code)} target="_blank" rel="noreferrer" className="underline">
+                              Instagram par dekho
+                            </a>
+                          </p>
+                        </div>
+                        {running ? (
+                          <span className="shrink-0 rounded-md bg-accent/20 px-2 py-1 text-[11px] font-semibold text-accent">Ban raha hai…</span>
+                        ) : queued ? (
+                          <span className="shrink-0 rounded-md border border-line px-2 py-1 text-[11px] text-muted">Line mein</span>
+                        ) : st?.ok ? (
+                          <span className="shrink-0 rounded-md bg-emerald-950/50 px-2 py-1 text-[11px] font-semibold text-emerald-400">✓ Bana</span>
+                        ) : (
+                          <Button className="shrink-0 px-3 py-1.5 text-xs" disabled={busy} onClick={() => startAutopilot([r.code])}>
+                            {st && !st.ok ? "Dobara" : "▶ Video banao"}
+                          </Button>
+                        )}
+                      </div>
+                      {st && !st.ok && st.error && <p className="mt-1.5 text-[11px] text-red-400">Nahi bana: {st.error}</p>}
+                      {st?.ok && st.captions && (
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          {(["instagram", "youtube", "facebook"] as const).map((p) => (
+                            <button
+                              key={p}
+                              onClick={() => {
+                                void navigator.clipboard.writeText(st.captions![p]).catch(() => {});
+                                setCopied(`${r.code}${p}`);
+                                setTimeout(() => setCopied(""), 1800);
+                              }}
+                              className="rounded-full border border-line px-2.5 py-1 text-[10px] hover:border-accent"
+                            >
+                              {copied === `${r.code}${p}` ? "Copied ✓" : `${{ instagram: "IG", youtube: "YT", facebook: "FB" }[p]} caption copy`}
+                            </button>
+                          ))}
+                          <button onClick={() => unmarkDone(r.code)} className="px-1 text-[10px] text-muted underline">
+                            phir se banao
+                          </button>
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+              <p className="mt-2 text-[10px] text-muted">
+                Ek click mein: reel ka audio → MP3 → transcription → AI scenes → 3 videos (IG/YT/FB). Bane hue videos Media Tray mein milenge.
+              </p>
+            </div>
+          )}
+        </>
+      )}
+      {!cal && !loading && (
+        <p className="mt-2 text-[11px] leading-relaxed text-muted">
+          Kisi bhi public page ka username daalo → uske saare reels date-wise calendar mein aa jayenge. Har din ke reel par ek click se poora naya video
+          ban jayega. Sirf wahi content use karo jiske use ki aapko permission hai.
+        </p>
+      )}
+    </Card>
+  );
+}
