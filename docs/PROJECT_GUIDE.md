@@ -1,0 +1,205 @@
+# OSHO REFRAMED ECOSYSTEM — Project Guide
+
+> Handover document. A developer or AI assistant should be able to understand, run, change and deploy this project from this file alone.
+> **No passwords, tokens or secrets are stored in this repo or this file — ever.** Accounts are only named, with where they live.
+
+---
+
+## 1. What the app does
+
+A free web app that turns a reel's **audio** into an **animated 9:16 storytelling video**. It features an original wise-master character inspired by the spiritual-talk genre (bald, white beard, cream robe, terracotta shawl), disciples, and story characters (king, villagers, woman, child, thief). It produces **three platform cuts** from one click:
+
+| Output | Length | Ending |
+|---|---|---|
+| Instagram Reel | full audio (trailing silence trimmed) | fade + "Follow @username" end card (2.5 s) |
+| YouTube Shorts | max slider (default 55 s, range 30–170) | cut at the last **sentence end** before the limit, then fade + end card |
+| Facebook Reel | max slider (default 45 s, range 20–90) | same smart sentence-end cut + end card |
+
+All outputs are 1080×1920, 30 fps, H.264 (fallback HEVC/VP9/AV1) at 7 Mbps, with AAC (fallback Opus) audio at 192 kbps. Each one has a **Download** button, a **Cover PNG**, and a **caption + hashtags** text box.
+
+Everything heavy (transcription, animation, encoding) runs **in the user's browser**. The only server code is `/api/director` (the optional Auto AI Director).
+
+Owner / brand: Instagram page **@osho.reframed** (owner: Rohan Kumar). The default watermark/logo is the page DP, at `public/brand/dp.png` (original file `dp.webp`).
+
+---
+
+## 2. Accounts (names only — no credentials here)
+
+| Service | Account | Used for |
+|---|---|---|
+| GitHub | user **paneermasala43** | repo `osho-reframed-ecosystem` (main branch). Commits use the no-reply email `paneermasala43@users.noreply.github.com`. |
+| Netlify | owner's Netlify account (signed in via GitHub) | hosting; auto-deploys on every push to `main` |
+| Google AI Studio (optional) | owner's Google account | free `GEMINI_API_KEY`, stored only in Netlify env vars |
+
+The earlier project `reel-guru-studio` (same GitHub user) is the predecessor and can be archived.
+
+---
+
+## 3. Tech stack
+
+- **Next.js 16.5.1** (App Router, Turbopack, `cacheComponents: true`, `partialPrefetching: true`).
+  - ⚠ Route segment config `export const runtime` / `export const dynamic` **breaks the build** with cacheComponents. `maxDuration` is fine.
+  - `AGENTS.md` asks to check `node_modules/next/dist/docs/` for API changes.
+- **React 19.3**, **TypeScript**, **Tailwind CSS 4.3** (via the `@tailwindcss/turbopack` loader in `next.config.ts`), **zustand 5** (state).
+- **mediabunny 1.66** for MP4 muxing over WebCodecs and audio decode fallback. Always import it statically; a dynamic import gives a "loaded twice" warning.
+- **@breezystack/lamejs** for MP3 encoding (256 kbps) of uploads that aren't MP3.
+- **transformers.js 4.3.2** (Whisper), loaded from jsDelivr inside a module worker `public/whisper-worker.js`.
+  - Models: `Xenova/whisper-small` (better Hindi, ~250 MB) or `Xenova/whisper-base` (~80 MB).
+  - Settings: wasm, q8, 30 s chunks, 5 s stride.
+- **Canvas 2D** procedural engine: no image assets except the logo.
+- Fonts (next/font/google):
+  - Inter for UI.
+  - Noto Sans Devanagari for canvas captions (Hindi).
+  - **Doto** (dot-matrix, Nothing-phone style) for the footer.
+
+---
+
+## 4. File map
+
+```
+app/
+  layout.tsx            fonts, metadata
+  page.tsx              renders <Studio/>
+  globals.css           theme tokens (gold accent #f2c14e), glitch + marquee CSS
+  icon.png, apple-icon.png   favicons from the DP
+  api/director/route.ts Auto AI Director (Gemini if GEMINI_API_KEY, else Pollinations)
+components/
+  Studio.tsx            header (DP + name), 3-step nav (locked while rendering), footer
+  StepUpload.tsx        Step 1: drop audio → MP3 → Media Tray
+  DownloaderSites.tsx   dropdown of third-party downloader sites + "Website band hai?" remover
+  WatermarkCard.tsx     saved DP + @username preview; Edit → upload/text → Save
+  ProjectsPanel.tsx     saved projects (open/delete)
+  StepScenes.tsx        Step 2: Whisper, subtitle editor, hook line, scene list, live preview, project save
+  AiDirector.tsx        two modes: "AI khud karega" (server) / "Apne AI se" (copy-paste prompt)
+  Preview.tsx           540×960 canvas synced to an <audio> element
+  StepRender.tsx        Step 3: options, platform cards + sliders, render loop, outputs
+  MediaTray.tsx         IndexedDB file tray (play/use/download/delete)
+  Footer.tsx            "made in INDIA with love ❤️", glitch "ROHAN KUMAR", LinkedIn, red warning marquee
+  hooks.ts              useLogo(src) → HTMLImageElement
+  ui.tsx                Button, Card, Progress, Notice, Waveform
+lib/
+  types.ts              Scene kinds (24) + SCENE_INFO meanings, cameras, gestures, RenderProject
+  store.ts              zustand: step, audio, segments, scenes, ai plan, settings (persisted), outputs, rendering
+  audio.ts              decode, MP3 encode, resample, 16 kHz Whisper input, peaks, loudness envelope
+  transcribe.ts         worker wrapper for Whisper
+  planner.ts            keyword (Hindi/Hinglish/English) → scene kind; 3–5 s cuts at sentence ends/pauses; anti-repetition
+  director.ts           builds the AI prompt, tolerant JSON parser/applier, offline fallback captions
+  platforms.ts          platform list, default limits, findCutPoint (sentence end → chunk end → quiet point)
+  project.ts            buildProject(): RenderProject for one output (duration = contentEnd + end card)
+  soundtrack.ts         OfflineAudioContext mix: voice (cut + fade) + generated tanpura drone, ducked under voice
+  exporter.ts           exportMp4() (WebCodecs via mediabunny) + renderCover() PNG
+  branding.ts           username/logo persistence helpers (localStorage)
+  projects.ts           saved projects in localStorage
+  mediaStore.ts         IndexedDB "osho-reframed-ecosystem" / store "media"; quota check → falls back to download
+  fonts.ts              next/font setup, CAPTION_FONT, ensureCaptionFont()
+  engine/
+    util.ts             W=1080, H=1920, easing, noise, glow, ellipse
+    characters.ts       drawGuru (IK arms, anatomical hands: open/point/mudra/flat/bless), drawDisciple, drawThief
+    people.ts           drawPerson (walk cycle, heads: bald/hair/turban/crown/veil/sage), drawChild, heart
+    scenes.ts           all 24 scene painters + parallax layer() + camera bases
+    render.ts           Renderer: transitions, vignette, grain, subtitles, hook, watermark, end card, progress bar
+public/
+  whisper-worker.js     transformers.js worker
+  brand/dp.png, dp.webp default logo
+netlify.toml            build config + env var notes
+```
+
+---
+
+## 5. Data flow
+
+1. **Upload** (`StepUpload`): `decodeToAudioBuffer`. Non-MP3 files go through `encodeMp3`. Then `saveMedia` (IndexedDB), then `store.loadAudio`, which computes the waveform peaks and the 30 fps loudness envelope used for lip-sync, pauses and ducking.
+2. **Transcribe** (`StepScenes`): 16 kHz mono goes to the Whisper worker, which returns `Segment[]` with timestamps. `planScenes()` then gives `Scene[]`:
+   - Cut points prefer sentence boundaries, then pauses, else every 4 s.
+   - Scene kind comes from a keyword match; it never repeats any of the last 3 scenes.
+   - The rotation includes story/nature scenes, plus a metaphor scene after every 3 master shots.
+3. **AI Director** (optional): `buildDirectorPrompt(scenes, segments, username)` describes every scene kind in words, then lists every shot with its time and text. It asks for strict JSON `{hook, scenes[{shot,kind,gesture,camera}], captions{instagram,youtube_title,youtube_description,facebook}, hashtags[]}`.
+   - `applyDirectorJson` strips code fences and trailing commas, and ignores invalid kinds.
+   - **Auto mode** POSTs `{prompt}` to `/api/director`. It tries Gemini (`GEMINI_API_KEY`, model `GEMINI_MODEL` or `gemini-2.5-flash`, JSON response mode) first, then `https://text.pollinations.ai/openai` (free, no key). Only transcript text is sent, never audio.
+4. **Render** (`StepRender`), for each selected platform:
+   1. `findCutPoint` gives `contentEnd`.
+   2. `buildProject`: duration = contentEnd + 2.5 s end card.
+   3. `buildSoundtrack`: voice faded out at contentEnd, plus a drone ducked by the envelope and raised during the end card.
+   4. `exportMp4` produces the MP4.
+   5. `renderCover` produces the PNG.
+   6. The MP4 is saved to the Media Tray.
+
+   Identical cuts (e.g. a short audio where YT/FB limits exceed the length) are rendered **once** and reused. Navigation is locked while rendering, and outputs live in the store, so switching steps afterwards doesn't lose them.
+
+---
+
+## 6. Visual rules (keep these when changing the engine)
+
+- Logical canvas is always 1080×1920. `Renderer.draw` scales to any 9:16 canvas.
+- **Safe zones** (Reels/Shorts UI):
+  - Watermark at top-left: `x=52, y=190`, 34 px radius round DP, then `@username` in 34 px bold white with a shadow. This keeps it clear of the right-side like/comment buttons.
+  - Subtitles centred at `y=1470`: 62 px bold, rounded dark plate (55% black), current word in gold `#f2c14e`, spoken words white, upcoming 78% white. Max 28 chars / 6 words per group.
+  - Hook: first 2.8 s, 76 px extra-bold, centred at `y=560`; first line gold, the rest white, with a dark gradient band.
+  - Optional progress bar: 8 px at the very top.
+- End card: background darkened 84%, a large DP with a gentle pulse, `@username`, then "Follow for daily wisdom". The watermark is hidden during it.
+- Transitions: 0.35 s (cut / fade / flash / zoom). The video fades in from black over 0.6 s.
+- Scene kinds and what they mean are in `SCENE_INFO` (`lib/types.ts`). **Adding a scene:**
+  1. Add the id to `SCENE_KINDS`.
+  2. Add an entry to `SCENE_INFO`.
+  3. Write a painter in `scenes.ts`.
+  4. Add a `case` to `drawSceneKind`.
+  5. (Optional) Add keywords to `planner.ts` and a camera base to `sceneBase`.
+
+---
+
+## 7. Persistence (all per-browser)
+
+| Key / store | Content |
+|---|---|
+| IndexedDB `osho-reframed-ecosystem` → `media` | audio + rendered videos (Media Tray) |
+| localStorage `ore.settings` | username, showWatermark, captions, progressBar, music, musicVolume |
+| localStorage `ore.logo` | custom watermark logo (320×320 PNG data URL); absent = default DP |
+| localStorage `ore.projects` | saved projects (max 30): segments, scenes, AI plan, mediaId of the audio |
+| localStorage `ore.removedSites`, `ore.lastSite` | downloader dropdown state |
+
+Clearing site data in the browser wipes all of this. Nothing is on a server.
+
+---
+
+## 8. Downloader sites (Step 1)
+
+`components/DownloaderSites.tsx` holds the `SITES` list: FastVideoSave, SnapInsta, SaveInsta, SSSInstagram, FastDL, iGram, Inflact, Indown, SnapSave, SaveFrom.
+
+- These sites have **no public API** and block server requests, so the app does **not** fetch from them. It copies the pasted link to the clipboard and opens the chosen site in a new tab. The user downloads the MP3 there and drops it into Step 1.
+- The red "Website band hai? / not working?" link lets the user remove dead sites (saved in localStorage) and restore them later.
+- To add or remove a site permanently, edit `SITES`.
+
+The old in-app Instagram extractor was removed on purpose (Instagram blocks server IPs).
+
+---
+
+## 9. Run, build, deploy
+
+```bash
+npm install
+npm run dev        # http://localhost:3000
+npm run build      # must pass before pushing
+```
+
+**Deploy:** push to `main` on GitHub (`paneermasala43/osho-reframed-ecosystem`). Netlify auto-builds using `netlify.toml` (`npm run build`, publish `.next`, Node 22, official Next.js runtime).
+
+**Optional env vars** (Netlify → Site configuration → Environment variables):
+- `GEMINI_API_KEY`
+- `GEMINI_MODEL`
+
+**Pushing from the owner's Windows PC:**
+- Git is at `C:\Program Files\Git\cmd\git.exe`. Credentials are handled by Git Credential Manager; first-time login uses the GitHub device flow (github.com/login/device).
+- Never commit tokens or `.env` files. `.env*` is gitignored.
+
+---
+
+## 10. Known limits / ideas
+
+- Needs a desktop Chromium browser (WebCodecs) for rendering. Firefox and Safari support varies.
+- Whisper in the browser is slower than a server. `whisper-small` is the better choice for Hindi accuracy.
+- The Pollinations free endpoint can be slow or rate-limited. The copy-paste mode always works.
+- Ideas:
+  - More scene kinds.
+  - Per-scene text overrides.
+  - A 720p fast-preview render.
+  - Font choice for subtitles.

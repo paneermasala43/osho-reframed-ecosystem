@@ -1,0 +1,12 @@
+[build]
+  command = "npm run build"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# Netlify detects Next.js automatically and uses its official Next.js runtime.
+# Optional env vars (Site configuration -> Environment variables):
+#   GEMINI_API_KEY - free Google AI Studio key; makes the "AI khud karega" director use Gemini
+#   GEMINI_MODEL   - optional, default "gemini-2.5-flash"
+# Without them the director uses the free Pollinations.ai endpoint (no key).
