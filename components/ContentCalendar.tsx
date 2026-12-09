@@ -83,6 +83,7 @@ export default function ContentCalendar() {
           order: prev?.order ?? "old",
           fetchedAt: Date.now(),
         });
+        sync(); // the change event fired before the listener below exists
         setUsername(name);
         setImported(`@${name} ke ${codes.length} reels calendar mein aa gaye ✓`);
       }
