@@ -3,7 +3,7 @@
  * POST { prompt } → { text, provider }
  *
  * Provider order:
- *  1. Google Gemini — only if GEMINI_API_KEY is set in Netlify env vars (free tier key
+ *  1. Google Gemini — only if GEMINI_API_KEY is set in Vercel env vars (free tier key
  *     from aistudio.google.com). Optional GEMINI_MODEL (default gemini-2.5-flash).
  *  2. Pollinations.ai — free, open-source models, no key needed.
  * The key never reaches the browser.

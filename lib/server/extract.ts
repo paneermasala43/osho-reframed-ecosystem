@@ -2,7 +2,7 @@
  * Server-side Instagram reel → audio URL resolver (used by /api/extract).
  *
  * Since 2025 Instagram returns 401 for anonymous requests, so the reliable engine
- * needs a logged-in session of a (spare) account, configured ONLY as Netlify env vars:
+ * needs a logged-in session of a (spare) account, configured ONLY as Vercel env vars:
  *   IG_SESSIONID   (required)  value of the "sessionid" cookie
  *   IG_DS_USER_ID  (optional)  value of the "ds_user_id" cookie
  *   IG_CSRFTOKEN   (optional)  value of the "csrftoken" cookie
@@ -110,7 +110,7 @@ function sessionHeaders(referer: string): Record<string, string> | null {
 
 async function igJson(url: string, referer: string, notFound = "Ye username nahi mila.") {
   const headers = sessionHeaders(referer);
-  if (!headers) throw new Error("Netlify mein IG_SESSIONID set nahi hai.");
+  if (!headers) throw new Error("Vercel (Settings → Environment Variables) mein IG_SESSIONID set nahi hai.");
   const r = await timed(url, { headers });
   if (r.status === 401 || r.status === 403) throw new Error("Instagram session expire ho gaya (IG_SESSIONID naya daalo).");
   if (r.status === 429) throw new Error("Instagram ne thodi der ke liye rok diya (bahut requests). 10–15 min baad try karo.");
@@ -129,7 +129,7 @@ export interface ProfileReel {
 
 /**
  * Official route: Instagram Graph API "Business Discovery". Lists the public media of any
- * Business/Creator account by username. Needs (Netlify env, set by the owner):
+ * Business/Creator account by username. Needs (Vercel env, set by the owner):
  *   META_ACCESS_TOKEN  long-lived token with instagram_basic + pages_show_list (+ business_management)
  *   META_IG_USER_ID    the owner's own Instagram professional account id
  */
@@ -230,7 +230,7 @@ export async function listProfileReels(
 async function viaSession(code: string): Promise<Resolved | null> {
   if (!sessionHeaders("")) return null;
   const j = await igJson(`https://www.instagram.com/api/v1/media/${shortcodeToId(code)}/info/`, `https://www.instagram.com/reel/${code}/`,
-    "Instagram ne ye reel nahi di. Agar har reel par yahi aaye to IG_SESSIONID wala session logout/expire ho gaya hai: Netlify mein naya IG_SESSIONID daalo."
+    "Instagram ne ye reel nahi di. Agar har reel par yahi aaye to IG_SESSIONID wala session logout/expire ho gaya hai: Vercel (Settings → Environment Variables) mein naya IG_SESSIONID daalo."
   );
   const pick = pickFromItem(j?.items?.[0]);
   return pick ? { mediaUrl: pick.url, kind: pick.kind, engine: "instagram" } : null;
@@ -297,7 +297,7 @@ export async function resolveReel(rawUrl: string, engine: EngineId | "auto"): Pr
   }
   const st = engineStatus();
   const hint = !st.instagram
-    ? " Instagram ab bina login ke reel nahi deta — Netlify mein IG_SESSIONID set karo (docs/PROJECT_GUIDE.md → Link se MP3)."
+    ? " Instagram ab bina login ke reel nahi deta — Vercel (Settings → Environment Variables) mein IG_SESSIONID set karo (docs/PROJECT_GUIDE.md → Link se MP3)."
     : " Reel private ho sakti hai, ya session expire ho gaya.";
   throw new Error(`Audio nahi mila (${errors.join("; ")}).${hint}`);
 }

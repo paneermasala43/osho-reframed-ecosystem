@@ -1,6 +1,6 @@
 /**
  * Cloud transcription via Groq (OpenAI-compatible Whisper API, free tier).
- * Enabled only when GROQ_API_KEY is set in Netlify env vars (console.groq.com).
+ * Enabled only when GROQ_API_KEY is set in Vercel env vars (console.groq.com).
  * GET  → { cloud: boolean }
  * POST multipart { file: small mp3, language } → { segments: [{start,end,text}] }
  * The key never reaches the browser.

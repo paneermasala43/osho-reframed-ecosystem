@@ -100,7 +100,7 @@ export default function AiDirector({
                 {autoBusy ? "AI scenes chun raha hai… (10–40 sec)" : "✨ Generate — AI khud karega"}
               </Button>
               <p className="text-[11px] leading-relaxed text-muted">
-                Free open-source AI (Pollinations) use hota hai. Netlify mein GEMINI_API_KEY daal doge to Google Gemini use hoga (zyada
+                Free open-source AI (Pollinations) use hota hai. Vercel (Settings → Environment Variables) mein GEMINI_API_KEY daal doge to Google Gemini use hoga (zyada
                 accurate). Sirf transcript ka text bheja jaata hai, audio nahi.
               </p>
             </>

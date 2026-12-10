@@ -12,7 +12,7 @@ type EngineId = "auto" | "instagram" | "cobalt" | "public";
 
 const ENGINES: { id: EngineId; name: string; note: string }[] = [
   { id: "auto", name: "Auto (best available)", note: "Jo engine chal raha hai wo apne aap" },
-  { id: "instagram", name: "Instagram (login session)", note: "Sabse reliable — Netlify mein IG_SESSIONID chahiye" },
+  { id: "instagram", name: "Instagram (login session)", note: "Sabse reliable — Vercel (Settings → Environment Variables) mein IG_SESSIONID chahiye" },
   { id: "cobalt", name: "Cobalt (open-source)", note: "Apna Cobalt server — COBALT_API_URL chahiye" },
   { id: "public", name: "Instagram public (bina login)", note: "Free, par Instagram aksar block karta hai" },
 ];
@@ -142,7 +142,7 @@ export default function LinkToMp3({ onAudio, busyOutside }: { onAudio: (blob: Bl
       </div>
       {status && !status.instagram && !status.cobalt && (
         <p className="mt-2 text-[11px] leading-relaxed text-amber-400/90">
-          Note: Instagram ab bina login ke reel nahi deta. Link wala feature pakka chalane ke liye Netlify mein ek spare account ka IG_SESSIONID daalo
+          Note: Instagram ab bina login ke reel nahi deta. Link wala feature pakka chalane ke liye Vercel (Settings → Environment Variables) mein ek spare account ka IG_SESSIONID daalo
           (steps: docs/PROJECT_GUIDE.md). Tab tak neeche se file upload karo.
         </p>
       )}

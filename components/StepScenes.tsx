@@ -207,7 +207,7 @@ export default function StepScenes() {
             {!busy && took && <p className="text-[11px] text-muted">Transcription ho gaya: {took}</p>}
             {caps && !caps.cloud && !caps.gpu && (
               <p className="text-[11px] leading-relaxed text-muted">
-                Tip: is device par GPU nahi mila, isliye CPU par time lagega. Sabse tez ke liye Netlify mein free GROQ_API_KEY daalo (docs mein steps hain).
+                Tip: is device par GPU nahi mila, isliye CPU par time lagega. Sabse tez ke liye Vercel (Settings → Environment Variables) mein free GROQ_API_KEY daalo (docs mein steps hain).
               </p>
             )}
           </div>
