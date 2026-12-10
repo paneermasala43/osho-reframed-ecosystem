@@ -2,12 +2,14 @@
 
 Reel ki audio ko ek animated 9:16 (1080×1920) storytelling video mein badalta hai. Ek hi click mein 3 videos banti hain: Instagram Reel, YouTube Shorts aur Facebook Reel. Saara heavy kaam (transcription, animation, video encoding) aapke browser mein hota hai. Koi paid API nahi hai.
 
-**Poori technical detail (future developer / AI ke liye): [docs/PROJECT_GUIDE.md](docs/PROJECT_GUIDE.md)**
+**Live: https://osho-reframed-ecosystem.vercel.app**
+
+**Poori project detail ek hi file mein (kisi bhi developer / AI ko do): [docs/PROJECT_GUIDE.md](docs/PROJECT_GUIDE.md)**
 
 ## Use kaise karein (3 steps)
 
 1. **Reel Link → MP3**
-   - Engine chuno, reel ka link paste karo aur "MP3 banao" dabao. Tool khud audio nikaal kar MP3 Media Tray mein daal deta hai. Na koi bahar ki site khulti hai, na MP4 save hota hai. (Iske liye Netlify mein `IG_SESSIONID` chahiye, neeche dekho.)
+   - Engine chuno, reel ka link paste karo aur "MP3 banao" dabao. Tool khud audio nikaal kar MP3 Media Tray mein daal deta hai. Na koi bahar ki site khulti hai, na MP4 save hota hai. (Iske liye Vercel mein `IG_SESSIONID` chahiye, neeche dekho.)
    - Koi engine kaam na kare to red "Website band hai?" link se use list se hata do.
    - Link na chale to neeche file upload karo (MP3 / M4A / WAV / MP4).
 2. **Scenes + AI Director**
@@ -29,11 +31,10 @@ npm run dev     # http://localhost:3000
 npm run build   # production check
 ```
 
-## Netlify deploy
+## Vercel deploy
 
-1. GitHub repo ko Netlify par import karo ("Add new site" → "Import from Git").
-2. Build settings `netlify.toml` se apne aap aa jaati hain (build `npm run build`, Node 22).
-3. Site configuration → Environment variables (har change ke baad Deploys → Trigger deploy):
+1. GitHub repo `main` par push karo. Vercel apne aap build karke live kar deta hai (~1 min).
+2. Vercel → Project → Settings → Environment Variables. Har change ke baad Deployments → ⋯ → Redeploy:
 
 | Variable | Kya karta hai | Kahan se milega |
 |---|---|---|
@@ -41,7 +42,7 @@ npm run build   # production check
 | `GROQ_API_KEY` | Transcription ~5 sec mein, best quality | console.groq.com par free key |
 | `GEMINI_API_KEY` | Auto AI Director Gemini se chalta hai | aistudio.google.com par free key |
 
-Teeno optional hain. Bina keys ke transcription aapke GPU/CPU par hota hai aur AI Director free Pollinations se chalta hai.
+Teeno optional hain. Bina keys ke transcription aapke GPU/CPU par hota hai aur AI Director free Pollinations se chalta hai. Keys sirf dashboard mein daalo — kabhi code, chat ya docs mein nahi.
 
 ## Limits
 
