@@ -116,7 +116,14 @@ async function igJson(url: string, referer: string, notFound = "Ye username nahi
   if (r.status === 429) throw new Error("Instagram ne thodi der ke liye rok diya (bahut requests). 10–15 min baad try karo.");
   if (r.status === 404) throw new Error(notFound);
   if (!r.ok) throw new Error(`Instagram ${r.status}`);
-  return r.json();
+  const text = await r.text();
+  // A logged-out / expired session gets Instagram's HTML login page with status 200
+  if (/^\s*</.test(text) || r.url.includes("/accounts/login")) {
+    throw new Error(
+      "Instagram session expire/logout ho gaya — spare account se dobara login karke naya IG_SESSIONID Vercel (Settings → Environment Variables) mein daalo, phir Redeploy."
+    );
+  }
+  return JSON.parse(text);
 }
 
 export interface ProfileReel {
