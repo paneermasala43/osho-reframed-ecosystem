@@ -101,7 +101,13 @@ function sessionHeaders(referer: string): Record<string, string> | null {
     "Accept-Language": "en-US,en;q=0.9",
     "X-IG-App-ID": IG_APP_ID,
     "X-Requested-With": "XMLHttpRequest",
-    Referer: referer,
+    Referer: referer || "https://www.instagram.com/",
+    Origin: "https://www.instagram.com",
+    "Sec-Fetch-Site": "same-origin",
+    "Sec-Fetch-Mode": "cors",
+    "Sec-Fetch-Dest": "empty",
+    "X-ASBD-ID": "129477",
+    "X-IG-WWW-Claim": "0",
     Cookie: cookie,
   };
   if (csrf) headers["X-CSRFToken"] = csrf;
@@ -243,13 +249,83 @@ export async function listProfileReels(
   return { userId: id!, fullName, reels, next: j?.more_available && j?.next_max_id ? String(j.next_max_id) : null };
 }
 
+/** Find a playable URL inside any Instagram JSON/HTML blob. */
+function scanForMedia(text: string): Resolved | null {
+  const unesc = (x: string) => {
+    try {
+      return JSON.parse(`"${x}"`) as string;
+    } catch {
+      return x.replace(/\\\//g, "/");
+    }
+  };
+  const vv = text.match(/"video_versions":\s*\[\s*\{[^\]]*?"url":"((?:[^"\\]|\\.)+)"/);
+  if (vv) return { mediaUrl: unesc(vv[1]), kind: "video", engine: "instagram" };
+  const vu = text.match(/"video_url":"((?:[^"\\]|\\.)+)"/);
+  if (vu) return { mediaUrl: unesc(vu[1]), kind: "video", engine: "instagram" };
+  return null;
+}
+
 async function viaSession(code: string): Promise<Resolved | null> {
-  if (!sessionHeaders("")) return null;
-  const j = await igJson(`https://www.instagram.com/api/v1/media/${shortcodeToId(code)}/info/`, `https://www.instagram.com/reel/${code}/`,
-    "Instagram ne ye reel nahi di. Agar har reel par yahi aaye to IG_SESSIONID wala session logout/expire ho gaya hai: Vercel (Settings → Environment Variables) mein naya IG_SESSIONID daalo."
-  );
-  const pick = pickFromItem(j?.items?.[0]);
-  return pick ? { mediaUrl: pick.url, kind: pick.kind, engine: "instagram" } : null;
+  const referer = `https://www.instagram.com/reel/${code}/`;
+  const headers = sessionHeaders(referer);
+  if (!headers) return null;
+  const notes: string[] = [];
+
+  // 1. web API media info
+  try {
+    const j = await igJson(`https://www.instagram.com/api/v1/media/${shortcodeToId(code)}/info/`, referer,
+      "Instagram ne ye reel nahi di (reel private/deleted ho sakti hai)."
+    );
+    const pick = pickFromItem(j?.items?.[0]);
+    if (pick) return { mediaUrl: pick.url, kind: pick.kind, engine: "instagram" };
+    notes.push("api: no media");
+  } catch (e) {
+    notes.push(`api: ${e instanceof Error ? e.message : String(e)}`);
+  }
+
+  // 2. GraphQL post query with the session
+  try {
+    const variables = JSON.stringify({ shortcode: code, fetch_tagged_user_count: null, hoisted_comment_id: null, hoisted_reply_id: null });
+    const r = await timed("https://www.instagram.com/graphql/query", {
+      method: "POST",
+      headers: { ...headers, "Content-Type": "application/x-www-form-urlencoded" },
+      body: `doc_id=8845758582119845&variables=${encodeURIComponent(variables)}`,
+    });
+    const t = await r.text();
+    const hit = scanForMedia(t);
+    if (hit) return hit;
+    notes.push(`graphql: ${r.status}${/^\s*</.test(t) ? " html" : ""}`);
+  } catch (e) {
+    notes.push(`graphql: ${e instanceof Error ? e.message : String(e)}`);
+  }
+
+  // 3. the reel page itself (logged-in HTML embeds the media JSON)
+  try {
+    const { "X-Requested-With": _x, "Sec-Fetch-Mode": _m, "Sec-Fetch-Dest": _d, ...pageHeaders } = headers;
+    void _x; void _m; void _d;
+    const r = await timed(referer, { headers: { ...pageHeaders, Accept: "text/html,application/xhtml+xml", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document" } });
+    const t = await r.text();
+    const hit = scanForMedia(t);
+    if (hit) return hit;
+    let where = "?";
+    try { where = new URL(r.url).pathname; } catch {}
+    notes.push(`page: ${r.status} → ${where}`);
+  } catch (e) {
+    notes.push(`page: ${e instanceof Error ? e.message : String(e)}`);
+  }
+
+  // 4. embed page with the session cookie
+  try {
+    const r = await timed(`https://www.instagram.com/p/${code}/embed/captioned/`, { headers: { "User-Agent": UA, Cookie: headers.Cookie } });
+    const t = await r.text();
+    const hit = scanForMedia(t);
+    if (hit) return hit;
+    notes.push(`embed: ${r.status}`);
+  } catch (e) {
+    notes.push(`embed: ${e instanceof Error ? e.message : String(e)}`);
+  }
+
+  throw new Error(notes.join(" | "));
 }
 
 async function viaCobalt(url: string): Promise<Resolved | null> {
