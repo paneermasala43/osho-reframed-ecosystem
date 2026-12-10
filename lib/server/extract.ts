@@ -119,8 +119,17 @@ async function igJson(url: string, referer: string, notFound = "Ye username nahi
   const text = await r.text();
   // A logged-out / expired session gets Instagram's HTML login page with status 200
   if (/^\s*</.test(text) || r.url.includes("/accounts/login")) {
+    // non-secret diagnostics: where Instagram sent us, and whether the cookie looks like a session id
+    const sid = decodeURIComponent(envCookie("IG_SESSIONID"));
+    const fmt = /^\d+:[A-Za-z0-9]+:\d+/.test(sid) ? "format ok" : `format galat (${sid.length} chars)`;
+    let where = "?";
+    try { where = new URL(r.url).pathname; } catch {}
+    const challenge = where.includes("challenge") || /challenge/i.test(text.slice(0, 4000));
     throw new Error(
-      "Instagram session expire/logout ho gaya — spare account se dobara login karke naya IG_SESSIONID Vercel (Settings → Environment Variables) mein daalo, phir Redeploy."
+      (challenge
+        ? "Instagram 'challenge' maang raha hai — spare account ko app mein kholo, jo verify/‘This was me’ aaye use approve karo, phir naya IG_SESSIONID daalo."
+        : "Instagram session expire/logout ho gaya — spare account se dobara login karke naya IG_SESSIONID Vercel (Settings → Environment Variables) mein daalo, phir Redeploy.") +
+        ` [IG ${r.status} → ${where}; session ${fmt}]`
     );
   }
   return JSON.parse(text);
