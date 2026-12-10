@@ -18,6 +18,10 @@ export interface ReelResult {
   downloaded: Partial<Record<PlatformId, boolean>>;
   /** files already deleted; only the captions are kept until the card is closed (or the next day) */
   cleaned?: boolean;
+  /** short label shown on the final page (hook / first line) */
+  title?: string;
+  /** made by hand (not from the calendar) — never written to the calendar's done-map */
+  manual?: boolean;
 }
 
 const KEY = "ore.results";
@@ -69,6 +73,7 @@ export async function markDownloaded(code: string, id: PlatformId): Promise<bool
 async function wipe(r: ReelResult) {
   for (const v of r.videos) await deleteMedia(v.mediaId).catch(() => {});
   if (r.audioId) await deleteMedia(r.audioId).catch(() => {});
+  if (r.manual) return;
   const d = loadDone()[r.code];
   // keep "this reel was made" (so it never repeats) + its small caption text
   markDone(r.code, { at: d?.at ?? Date.now(), ok: true, captions: d?.captions ?? r.captions });
@@ -82,10 +87,28 @@ export async function afterDownload(mediaId: string) {
   const r = loadResults().find((x) => x.videos.some((v) => v.mediaId === mediaId));
   if (r) {
     const v = r.videos.find((x) => x.mediaId === mediaId)!;
-    const wiped = await markDownloaded(r.code, v.id);
-    if (wiped) save(loadResults().filter((x) => x.code !== r.code));
+    // the reel stays on the final page (captions keep showing) until it is closed or the day ends
+    await markDownloaded(r.code, v.id);
   }
   await deleteMedia(mediaId).catch(() => {});
+}
+
+/** Edit one platform's caption of a finished reel. */
+export function updateCaption(code: string, id: PlatformId, text: string) {
+  const list = loadResults();
+  const r = list.find((x) => x.code === code);
+  if (!r) return;
+  r.captions = { ...r.captions, [id]: text };
+  save(list);
+}
+
+/** Replace all captions of a finished reel (after "Captions dobara likho"). */
+export function setCaptions(code: string, captions: Record<PlatformId, string>) {
+  const list = loadResults();
+  const r = list.find((x) => x.code === code);
+  if (!r) return;
+  r.captions = captions;
+  save(list);
 }
 
 export async function discardResult(code: string) {

@@ -1,22 +1,23 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { formatBytes, formatTime } from "@/lib/audio";
+import { formatTime } from "@/lib/audio";
 import { cleanUsername, loadImage } from "@/lib/branding";
 import { autopilotNext } from "@/lib/calendar";
-import { addResult, afterDownload } from "@/lib/results";
-import { charCount, generatePosts, POST_LIMITS } from "@/lib/captions";
+import { addResult, setCaptions } from "@/lib/results";
+import { generatePosts } from "@/lib/captions";
 import { fallbackCaptions } from "@/lib/director";
 import { ENV_FPS } from "@/lib/engine/render";
 import { exportMp4, renderCover } from "@/lib/exporter";
 import { ensureCaptionFont } from "@/lib/fonts";
-import { downloadBlob, saveMedia } from "@/lib/mediaStore";
+import { saveMedia } from "@/lib/mediaStore";
 import { DEFAULT_LIMITS, findCutPoint, PLATFORMS } from "@/lib/platforms";
 import { buildProject } from "@/lib/project";
 import { buildSoundtrack } from "@/lib/soundtrack";
 import { RenderOutput, useStudio } from "@/lib/store";
 import type { PlatformId } from "@/lib/types";
 import { useLogo } from "./hooks";
+import ResultsBoard from "./ResultsBoard";
 import WatermarkCard from "./WatermarkCard";
 import { Button, Card, Notice, Progress } from "./ui";
 
@@ -24,11 +25,15 @@ type Output = RenderOutput;
 
 const FILE_TAG: Record<PlatformId, string> = { instagram: "IG-Reel", youtube: "YT-Shorts", facebook: "FB-Reel" };
 
+function shortTitle(hook: string, segs: { text: string }[]) {
+  const t = (hook || segs.map((x) => x.text).join(" ")).replace(/\s+/g, " ").trim();
+  return t.length > 70 ? `${t.slice(0, 68)}…` : t;
+}
+
 export default function StepRender() {
   const { audio, scenes, segments, ai, setAi, settings, updateSettings, refreshMedia, outputs, setOutputs, setRendering } = useStudio();
   const [postsBusy, setPostsBusy] = useState(false);
-  const [copiedId, setCopiedId] = useState<PlatformId | null>(null);
-  const [downloaded, setDownloaded] = useState<Partial<Record<PlatformId, boolean>>>({});
+  const [liveCode, setLiveCode] = useState<string | null>(null);
   const logo = useLogo(settings.logoSrc);
   const [selected, setSelected] = useState<Record<PlatformId, boolean>>({ instagram: true, youtube: true, facebook: true });
   const [limits, setLimits] = useState({ youtube: DEFAULT_LIMITS.youtube!, facebook: DEFAULT_LIMITS.facebook! });
@@ -76,28 +81,20 @@ export default function StepRender() {
       useStudio.getState().patchAutopilot({ label: "Captions likhe ja rahe hain…" });
       const posts = await ensurePosts();
       if (useStudio.getState().autopilot?.code !== code) return;
-      const saved = savedRef.current;
-      const ids = (Object.keys(saved) as PlatformId[]).filter((k) => saved[k]);
-      addResult({
-        code,
-        at: Date.now(),
-        audioId: useStudio.getState().audio?.mediaId,
-        videos: ids.map((k) => ({ id: k, mediaId: saved[k]!.mediaId, length: saved[k]!.length })),
-        captions: posts,
-        downloaded: Object.fromEntries(ids.filter((k) => !saved[k]!.stored).map((k) => [k, true])),
-      });
+      saveResult(code, posts, false);
       autopilotNext({ at: Date.now(), ok: true, captions: posts });
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autopilot, audio, scenes, cuts, busy]);
 
-  // captions for the finished videos, written from this video's transcript
-  useEffect(() => {
-    if (outputs.length && !ai.posts && !postsBusy && !useStudio.getState().autopilot) void ensurePosts();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [outputs.length, ai.posts]);
-
-  if (!audio || !scenes.length || !cuts) return <Notice>Pehle Step 2 mein scenes banao.</Notice>;
+  // the finished reels stay visible even when no audio is loaded (e.g. after a reload)
+  if (!audio || !scenes.length || !cuts)
+    return (
+      <div className="mx-auto max-w-5xl space-y-5">
+        <Notice>Naya video banane ke liye pehle Step 2 mein scenes banao.</Notice>
+        <ResultsBoard live={[]} liveCode={null} username={cleanUsername(userInput)} />
+      </div>
+    );
 
   async function ensurePosts(force = false) {
     const cur = useStudio.getState().ai;
@@ -117,6 +114,37 @@ export default function StepRender() {
     }
   }
 
+  /** Puts a finished render on the final page as its own numbered group. */
+  function saveResult(code: string, posts: Record<PlatformId, string>, manual: boolean) {
+    const saved = savedRef.current;
+    const ids = (Object.keys(saved) as PlatformId[]).filter((k) => saved[k]);
+    addResult({
+      code,
+      at: Date.now(),
+      audioId: useStudio.getState().audio?.mediaId,
+      videos: ids.map((k) => ({ id: k, mediaId: saved[k]!.mediaId, length: saved[k]!.length })),
+      captions: posts,
+      downloaded: Object.fromEntries(ids.filter((k) => !saved[k]!.stored).map((k) => [k, true])),
+      title: shortTitle(useStudio.getState().ai.hook ?? "", segments),
+      manual,
+    });
+    setLiveCode(code);
+  }
+
+  /** "Render karo" by hand: render, write captions, add as a new group on the final page. */
+  async function manualRender() {
+    const code = `manual-${Date.now().toString(36)}`;
+    const err = await renderAll();
+    if (err) return;
+    const posts = await ensurePosts(true).catch(() => null);
+    saveResult(code, posts ?? { instagram: captionFor("instagram"), youtube: captionFor("youtube"), facebook: captionFor("facebook") }, true);
+  }
+
+  async function regenerate(code: string) {
+    const posts = await ensurePosts(true).catch(() => null);
+    if (posts) setCaptions(code, posts);
+  }
+
   /** Renders the selected platforms; returns an error message, or null on success. */
   async function renderAll(): Promise<string | null> {
     if (!audio || !cuts) return "no audio";
@@ -125,7 +153,7 @@ export default function StepRender() {
     setError(null);
     setOutputs([]);
     savedRef.current = {};
-    setDownloaded({});
+    setLiveCode(null);
     setRendering(true);
     const ac = new AbortController();
     abortRef.current = ac;
@@ -288,7 +316,7 @@ export default function StepRender() {
           Render ke dauran ye tab khula rakho. Laptop/PC par Chrome ya Edge best hai.
         </p>
         <div className="mt-4 flex gap-2">
-          <Button className="flex-1" disabled={!!busy || !PLATFORMS.some((p) => selected[p.id])} onClick={() => void renderAll()}>
+          <Button className="flex-1" disabled={!!busy || !PLATFORMS.some((p) => selected[p.id])} onClick={() => void manualRender()}>
             {busy ? "Render ho raha hai…" : "Render karo"}
           </Button>
           {busy && (
@@ -303,91 +331,12 @@ export default function StepRender() {
         </div>
       </Card>
 
-      {outputs.length > 0 && (
-        <div className="flex items-center justify-end gap-3 text-xs">
-          {postsBusy && <span className="text-muted">Captions likhe ja rahe hain…</span>}
-          <button disabled={postsBusy} onClick={() => void ensurePosts(true)} className="font-semibold text-accent disabled:opacity-50">
-            ↻ Captions dobara likho
-          </button>
-        </div>
+      {busy && outputs.length > 0 && (
+        <p className="text-center text-xs text-muted">
+          {outputs.length}/{PLATFORMS.filter((p) => selected[p.id]).length} video ban gaye — sab banne ke baad neeche naye number ke saath aa jayenge.
+        </p>
       )}
-      {outputs.length > 0 && (
-        <div className="grid gap-4 md:grid-cols-3">
-          {outputs.map((o) => {
-            const p = PLATFORMS.find((x) => x.id === o.id)!;
-            const base = `${FILE_TAG[o.id]}-${cleanUsername(userInput) || "video"}`;
-            return (
-              <Card key={o.id} title={p.label} right={<span className="text-[11px] text-muted">{formatTime(o.length)} · {formatBytes(o.video.size)}</span>}>
-                <video src={o.url} controls playsInline className="aspect-[9/16] w-full rounded-lg bg-black" />
-                <Button
-                  className="mt-3 w-full"
-                  onClick={() => {
-                    downloadBlob(o.video, `${base}.mp4`);
-                    // downloaded → remove this video's copy from the tool (the player keeps working)
-                    const id = savedRef.current[o.id]?.mediaId;
-                    if (id) setTimeout(() => void afterDownload(id).then(refreshMedia), 1500);
-                    setDownloaded((d) => ({ ...d, [o.id]: true }));
-                  }}
-                >
-                  {downloaded[o.id] ? "✓ Downloaded · dobara" : `⬇ Download ${p.label}`}
-                </Button>
-                <Button variant="ghost" className="mt-2 w-full text-xs" onClick={() => downloadBlob(o.cover, `${base}-cover.png`)}>
-                  Cover / thumbnail PNG
-                </Button>
-                <div className="mt-3">
-                  <div className="mb-1 flex items-center justify-between text-[11px]">
-                    <span className="font-semibold">Caption + hashtags</span>
-                    <span className={charCount(captionFor(o.id)) > POST_LIMITS[o.id] ? "text-red-400" : "text-muted"}>
-                      {charCount(captionFor(o.id))}/{POST_LIMITS[o.id] === 600 ? "∞" : POST_LIMITS[o.id]}
-                    </span>
-                  </div>
-                  <div className="relative">
-                    <textarea
-                      value={postsBusy && !ai.posts ? "Is video ke hisaab se caption likha ja raha hai…" : captionFor(o.id)}
-                      onChange={(e) =>
-                        setAi({
-                          ...ai,
-                          posts: { instagram: captionFor("instagram"), youtube: captionFor("youtube"), facebook: captionFor("facebook"), [o.id]: e.target.value },
-                        })
-                      }
-                      rows={o.id === "youtube" ? 3 : 7}
-                      className="w-full resize-y rounded-md border border-line bg-black p-2 pr-10 text-xs leading-relaxed outline-none focus:border-accent"
-                    />
-                    <button
-                      title="Copy"
-                      aria-label="Caption copy karo"
-                      onClick={() => {
-                        void navigator.clipboard.writeText(captionFor(o.id)).catch(() => {});
-                        setCopiedId(o.id);
-                        setTimeout(() => setCopiedId(null), 1800);
-                      }}
-                      className={`absolute right-1.5 top-1.5 grid h-8 w-8 place-items-center rounded-md border ${
-                        copiedId === o.id ? "border-emerald-600 bg-emerald-950 text-emerald-400" : "border-line bg-[#15110b] text-accent hover:border-accent"
-                      }`}
-                    >
-                      {copiedId === o.id ? (
-                        <span className="text-sm">✓</span>
-                      ) : (
-                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                          <rect x="9" y="9" width="12" height="12" rx="2" />
-                          <path d="M5 15V5a2 2 0 0 1 2-2h10" />
-                        </svg>
-                      )}
-                    </button>
-                  </div>
-                  <p className="mt-1 text-[10px] text-muted">
-                    {o.id === "youtube"
-                      ? "YouTube Shorts title: max 100 characters, hashtags samet."
-                      : o.id === "instagram"
-                        ? "Instagram: max 2200 characters, 5 hashtags (Instagram 3–5 recommend karta hai)."
-                        : "Facebook Reels: chhota caption best chalta hai."}
-                  </p>
-                </div>
-              </Card>
-            );
-          })}
-        </div>
-      )}
+      <ResultsBoard live={outputs} liveCode={liveCode} username={cleanUsername(userInput)} onRegenerate={(c) => void regenerate(c)} regenerating={postsBusy} />
     </div>
   );
 }

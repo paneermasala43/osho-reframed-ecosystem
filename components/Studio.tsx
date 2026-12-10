@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { autoClean } from "@/lib/results";
+import { autoClean, loadResults, onResultsChange } from "@/lib/results";
 import { useStudio } from "@/lib/store";
 import AutopilotBar from "./AutopilotBar";
 import Footer from "./Footer";
@@ -19,6 +19,13 @@ const STEPS = [
 export default function Studio() {
   const { step, setStep, audio, scenes, refreshMedia, media, trayOpen, setTrayOpen, hydrateSettings } = useStudio();
   const [light, setLight] = useState(false);
+  // finished reels keep Step 3 reachable even when no audio is loaded (e.g. after a reload)
+  const [hasResults, setHasResults] = useState(false);
+  useEffect(() => {
+    const check = () => setHasResults(loadResults().length > 0);
+    check();
+    return onResultsChange(check);
+  }, []);
 
   useEffect(() => {
     hydrateSettings();
@@ -37,7 +44,7 @@ export default function Studio() {
 
   const rendering = useStudio((s) => s.rendering);
   const unlocked = (n: number) =>
-    (!rendering || n === step) && (n === 1 || (n === 2 && !!audio) || (n === 3 && !!audio && scenes.length > 0));
+    (!rendering || n === step) && (n === 1 || (n === 2 && !!audio) || (n === 3 && ((!!audio && scenes.length > 0) || hasResults)));
 
   return (
     <div className="flex min-h-screen flex-col">

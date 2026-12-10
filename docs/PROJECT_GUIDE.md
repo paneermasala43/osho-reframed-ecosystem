@@ -41,7 +41,8 @@ The header shows a 3-step nav. It is always visible and locked while rendering. 
 3. **Render 3 Platforms**
    - Options: watermark, subtitles, music, progress bar. A length slider for YT and FB.
    - Render runs in the browser through WebCodecs.
-   - For each platform: a video player with a seek slider, **Download**, a Cover PNG, and a per-platform caption box with a copy-icon button.
+   - **Final videos board** (`components/ResultsBoard.tsx`): every finished reel appears as a **numbered group** (1 = first made). The **newest group is on top**. Each group shows its 3 videos big (Instagram · Facebook · YouTube Shorts), and under each video: a player with a seek slider, **Download**, a Cover PNG (only for the render just made), and that platform's caption + hashtags with a copy-icon button.
+   - The groups come from `ore.results`, so they stay after a reload. Step 3 stays reachable whenever results exist, even with no audio loaded. Captions are editable per group (saved with `updateCaption`). "↻ Captions dobara likho" appears on the group of the reel loaded right now. "✕ Hatao" removes a group.
 
 ### Output specs
 
@@ -94,7 +95,8 @@ components/
   StepScenes.tsx          Step 2: model pick + transcription, subtitle editor, hook, scene list, live preview, project save; autopilot "scenes" stage
   AiDirector.tsx          "AI khud karega" (server/Pollinations) or "Apne AI se" (copy prompt → paste the JSON answer)
   Preview.tsx             540×960 canvas synced to <audio>
-  StepRender.tsx          Step 3: options, platform cards + length sliders, renderAll(), players + sliders, Download (→ auto-delete), captions
+  StepRender.tsx          Step 3: options, platform cards + length sliders, renderAll(); manual "Render karo" and autopilot both save the result as a new group
+  ResultsBoard.tsx        Step 3 final page: numbered groups (newest on top), 3 big players + Download + caption/copy under each
   MediaTray.tsx           IndexedDB file tray (play/use/download/delete); downloading a video also auto-deletes it
   AutopilotBar.tsx        progress bar for one-click autopilot (stages 1/3 MP3 · 2/3 Scenes + AI · 3/3 Render) + Stop
   Footer.tsx              "made in INDIA with love", glitch "ROHAN KUMAR", LinkedIn link, warning marquee
@@ -162,7 +164,8 @@ AGENTS.md                 Next.js agent rules (auto-written by `next dev`)
 
    Then `generatePosts` builds the captions, `addResult` records the reel, and in autopilot mode `autopilotNext()` starts the next queued reel.
 5. **Download → auto-delete**
-   - Pressing a platform's Download (in Step 3 or the Media Tray) calls `afterDownload(mediaId)` after ~1.5 s. That deletes the file from IndexedDB, and once all 3 platforms are downloaded it also removes the result.
+   - Pressing a platform's Download (in Step 3 or the Media Tray) calls `afterDownload(mediaId)` after ~1.5 s. That deletes the video file from IndexedDB. Once all 3 platforms are downloaded, the reel's MP3 is deleted too and the result is marked `cleaned`.
+   - **The group stays on the final page** with its captions (so they can still be copied) until "✕ Hatao" is pressed or the next day starts.
    - `autoClean()` on app start removes files and results older than 2 days that are no longer needed.
    - The calendar's done-map keeps the captions, so a finished reel is never made again.
 
@@ -220,7 +223,7 @@ Engine order in "Auto" mode: `instagram` → `cobalt` → `public`. The anonymou
 | `ore.projects` | saved projects (max 30) |
 | `ore.calendar` | linked page + reel list + perDay/start/order |
 | `ore.calendar.done` | per-reel result `{at, ok, error?, fails?, captions?}` (no-repeat memory) |
-| `ore.results` | finished reels waiting for download |
+| `ore.results` | finished reels shown on the final page: `{code, at, title, manual?, videos[{id, mediaId, length}], captions, downloaded, cleaned?}`. Manual renders use code `manual-…` and are never written to the calendar. |
 | `ore.daily` | old daily counter (Home feature, dormant) |
 | `ore.theme` | `light` / `dark` |
 | `ore.hiddenEngines`, `ore.lastEngine` | link engine dropdown state |
@@ -362,9 +365,10 @@ Currently set on Vercel (Production): `IG_SESSIONID`, `GROQ_API_KEY`.
 4. The **watermark DP must always show**, and the logo is awaited before rendering.
 5. **Captions** follow the video's content, respect platform limits (YT ≤ 100 incl. hashtags), put 5 hashtags in the same box, and have a copy button.
 6. **Light/dark toggle** in the header.
-7. **Auto-delete** a file from the tool after it is downloaded. 2 new reels per day; **never repeat** a made reel. Failed reels don't count; they get retries (max 3).
-8. **One linked page** stays until "Unlink page" is pressed; accidental replacement is blocked.
-9. **Security:** no secrets in code, docs, commits or chat. The owner enters keys in the dashboard. Don't bypass Instagram limits.
+7. **Final page shows all of the day's reels together**: numbered groups, newest on top, each with its 3 videos and captions under them. Nothing has to be fetched from the Media Tray.
+8. **Auto-delete** a file from the tool after it is downloaded. 2 new reels per day; **never repeat** a made reel. Failed reels don't count; they get retries (max 3).
+9. **One linked page** stays until "Unlink page" is pressed; accidental replacement is blocked.
+10. **Security:** no secrets in code, docs, commits or chat. The owner enters keys in the dashboard. Don't bypass Instagram limits.
 
 ---
 
